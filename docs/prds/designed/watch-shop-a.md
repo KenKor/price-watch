@@ -9,8 +9,8 @@ submitted by Playwright. Nothing in `src/` is specific to shop A.
 **Issue:** #2
 
 **Status:** designed. Decisions 1 to 22 are settled: 6 and 13 to 16 by the user on 2026-12-03 in
-the PRD review, the rest with the user in the grilling session. D-1 to D-4 are open (see
-[Decisions](#decisions)).
+the PRD review, the rest with the user in the grilling session. D-4 was resolved with the user on
+2026-12-03. D-1 to D-3 are open (see [Decisions](#decisions)).
 
 ## Purpose and background
 
@@ -64,8 +64,9 @@ What exists today (verified at `82ecd22`; `src/`, `test/`, `shops/` and `sites/`
   comment says that the buyer's name and email are not stored there.
 - **Send hook** (`.claude/hooks/deny-outward-send.sh`): any agent command line matching
   `price-watch[[:space:]]+send` is denied unless it has `--confirm` (`:72-74`) *and* the marker
-  `.price-watch/confirmed` exists (`:75-77`). The hook removes the marker when it allows a send
-  (`rm -f "$marker"   # one marker, one send`). So an agent cannot run even a dry-run `send`. The
+  `.price-watch/confirmed` exists (`:75-77`). Today the hook removes the marker when it allows a send
+  (`rm -f "$marker"   # one marker, one send`); plan item 5 moves that to the CLI (D-4). So an agent cannot run
+  even a dry-run `send`. The
   hook sees only agent tool calls, not the human's own terminal.
 - **Review checks** (`docs/agents/review-checks.md`): nothing is sent without a confirmed send. Claim
   windows are calendar days from the purchase date, and the code never assumes 14. No personal data
@@ -97,7 +98,12 @@ rule that a mistyped flag is refused, not read as a dry run (`main`, `case "send
 Both `send` forms match the hook's `price-watch[[:space:]]+send`, with or without `--confirm`. So:
 
 - **The human runs every `send`, dry run or confirmed, from their own terminal.** The hook does not
-  see the human's terminal. Whether the CLI itself also requires the marker there is D-4.
+  see the human's terminal. A confirmed send needs `--confirm` *and* the marker
+  `.price-watch/confirmed`, which the human creates before each one. The CLI checks the marker
+  itself and deletes it once a real send is attempted, so the gate holds however price-watch is
+  started, including by a path the hook does not match (D-4). A dry run, or a confirmed send that
+  the kill switch turns into a dry run, does not touch the marker. A failed send does not restore
+  it. The hook keeps requiring the marker for an agent's command line but no longer deletes it.
 - **Agents see `send` behaviour only through tests**, which call `main()` inside `npm test` with an
   injected transport and form driver. That command line does not match the hook.
 - The hook's deny message ("run it in dry-run, show the user what would be sent") cannot be followed
@@ -221,7 +227,8 @@ Worked example. Shop A as configured, target 299, purchase A-1000001 on 2026-11-
 | 12-05 | `€ 309.00`, `#stock` present | `watching` (stale, then 30900 is not < 29900) | |
 | 12-06 | `€ 279.00`, no `#stock` | `watching`, `last_price` 279.00: out of stock, nothing fires | |
 
-Sends against this example, run by the human:
+Sends against this example, run by the human. A confirmed send also needs the marker, and refuses
+without it: `no confirmation marker: create .price-watch/confirmed to approve this one send`.
 
 - On 12-03, `send alerts` prints the email; the watch stays `dropped`. `send alerts --confirm` prints
   `shop-a: dry_run is true in shops/shop-a.yaml; nothing was sent.`, and the watch stays `dropped`,
@@ -272,11 +279,13 @@ the product, the price and the target, for example `Shop A  A-MON27  289.00 (tar
 
 - **Dry run** (the default): it prints the email. The recipient is printed as `$PRICE_WATCH_ALERT_TO`,
   never the address, because logs carry no personal data. No state changes.
-- **`--confirm`**: watches whose shop has `dry_run: true` are left out of the email. They are listed
+- **`--confirm`**: without `.price-watch/confirmed` the command refuses (D-4). Otherwise, watches
+  whose shop has `dry_run: true` are left out of the email. They are listed
   as dry run and stay `dropped`. The rest go in one message over SMTP via `nodemailer`. The SMTP
   settings and `PRICE_WATCH_ALERT_TO` come from environment variables, and credentials are redacted
   from errors. Only after the transport accepts the message do those watches become `alerted`. If the
-  send fails, nothing changes, and the next run tries again.
+  send fails, nothing changes, and the next run tries again with a new marker. The marker is deleted
+  when the transport is called, and is left alone when every shop is dry run.
 - If nothing is `dropped`, it prints `no alerts pending` and exits 0.
 
 ### Send claim (decisions 11, 12, 15, 17, 19, 20, 21)
@@ -294,8 +303,10 @@ the product, the price and the target, for example `Shop A  A-MON27  289.00 (tar
    `{{ price.today }}` and `{{ buyer.* }}`. An unknown template refuses before the browser opens.
 5. **Dry run** (no `--confirm`, or the shop has `dry_run: true`): print the form as it would be
    filled, with `{{ buyer.full_name }}` and `{{ buyer.email }}` left as placeholders. Exit 0.
-6. **Confirmed**: read `PRICE_WATCH_BUYER_NAME` and `PRICE_WATCH_BUYER_EMAIL`. If either is unset,
-   refuse before the browser opens. Open `price.url` with Playwright (the claim form lives on the
+6. **Confirmed** (decision 19; D-4): if `.price-watch/confirmed` does not exist, refuse before the
+   browser opens (`no confirmation marker: create .price-watch/confirmed to approve this one send`).
+   Read `PRICE_WATCH_BUYER_NAME` and `PRICE_WATCH_BUYER_EMAIL`; if either is unset, refuse before
+   the browser opens, with the marker still in place. Then delete the marker and open `price.url` with Playwright (the claim form lives on the
    product page, decision 15), fill `claim.form.fields` inside `claim.form.selector` (`true` ticks a
    checkbox), and click `submit`.
 7. Wait until `receipt.selector` is **visible**, then match `reference_pattern` against its text.
@@ -333,10 +344,9 @@ driver behind a small interface, so no test uses the network, a mail server or a
 ## Decisions
 
 Decisions 1 to 22 are settled. Decisions 6 and 13 to 16 were settled by the user on 2026-12-03 in
-the PRD review; the rest were settled with the user in the grilling session. D-1 to D-4 are open,
-and the walk order is **D-4, then D-3, then D-2, then D-1**:
+the PRD review; the rest were settled with the user in the grilling session. D-4 was resolved with
+the user on 2026-12-03. D-1 to D-3 are open, and the walk order is **D-3, then D-2, then D-1**:
 
-- D-4 decides what a confirmed send requires, which item 5 builds and items 6 and 8 rely on.
 - D-3 blocks item 2a (`check`), on the critical path.
 - D-2 changes the command syntax of item 3.
 - D-1 affects only item 10.
@@ -501,9 +511,9 @@ the difference once per purchase. A second claim for the same purchase would be 
 `send alerts [--confirm]` sends every pending alert as one batch. `send claim <shop> <order-number>
 [--confirm]` sends exactly one claim per approval. Today's `send` takes only `--confirm`, so this
 changes it. Every `send`, dry run included, is run by the human; agents exercise it only through
-tests (see [Who runs a send](#who-runs-a-send)). Whether the human's own confirmed send also needs
-the marker is D-4. *Motivation:* claims involve money, so one approval should mean one claim. For an
-agent's send, the one-shot marker in `.claude/hooks/deny-outward-send.sh` enforces that.
+tests (see [Who runs a send](#who-runs-a-send)). A confirmed send needs `--confirm` and the
+human's one-shot marker, checked and consumed by the CLI (D-4). *Motivation:* claims involve money,
+so one approval should mean one claim.
 
 ### 20. An unreadable receipt marks the claim sent (decided)
 If submit was clicked but no reference matches, the claim is marked `sent` with no reference and a
@@ -774,7 +784,32 @@ exist in `CLAIM_STATES`.
 - **Interacts with.** Decisions 6, 7, 13, 14 and 17. D-2, through how a watch becomes `gone`. D-1
   and D-4: none.
 
-### D-4: What does a confirmed send need when the human runs it?            OPEN
+### D-4: What does a confirmed send need when the human runs it?            RESOLVED 2026-12-03
+
+**RESOLVED 2026-12-03 with the user: option (a), the CLI requires and consumes the marker.** A
+confirmed send needs `--confirm` and an existing `.price-watch/confirmed`. `src/` deletes the marker
+once a real send is attempted. The hook keeps requiring the marker for an agent's command line but
+stops deleting it. Two details were proposed with the answer and the user did not object: a dry run,
+or a confirmed send that the kill switch (decision 21) turns into a dry run, leaves the marker alone;
+and a failed send does not restore it, so the human creates a new one to retry.
+
+*Motivation (the user's words):* a claim nobody approved cannot be unsent, so the gate must hold
+however price-watch is started. Verified facts it rests on: `src/` reads no marker today, and the
+hook's pattern matches `npx price-watch send ...` but not `node bin/price-watch.js send ...`
+(measured), so a hook-only gate leaves a path to a confirmed send that nobody approved.
+
+*Rejected:*
+- **(b) Reword the review check so `--confirm` alone is the human's approval.** Silent: an agent that
+  starts the CLI by a path the hook does not match sends with `--confirm` alone, and only the kill
+  switch stands in the way, and only until item 9.
+- **(c) Typed confirmation.** An agent can pipe the answer in, so it adds no gate against agents and
+  only slows the human and scripted use.
+- **A refusal unless stdin is a terminal.** An agent can use a pseudo-terminal, and it breaks the
+  human's scripted sends.
+
+`docs/agents/review-checks.md` stays as written: option (a) is what it already says.
+
+Walk sheet, as walked:
 
 - **What it decides.** It decides whether `src/` itself requires the human's marker for a confirmed
   send, or whether `--confirm` alone is the approval when the human runs price-watch. Plan item 5
@@ -891,12 +926,17 @@ the claim drafts.
   included), stale watches with their last good check, and the unclaimed-purchase count. Tests cover
   the boundaries: claimable until today, today + 2 (both listed), and today + 3 (not listed).
   Claims past their window are not part of this item; see item 10.
-- [ ] **5. Split `send`, the kill switch and the confirmation gate** (decisions 19, 21; D-4; needs
-  D-4). Add `send alerts [--confirm]` and `send claim <shop> <order-number> [--confirm]`. Bare
+- [ ] **5. Split `send`, the kill switch and the confirmation gate** (decisions 19, 21; D-4). Add `send alerts [--confirm]` and
+  `send claim <shop> <order-number> [--confirm]`. Bare
   `send` and unknown arguments print usage and send nothing. Add the `dry_run` helper to
   `src/shop.ts`, and make a confirmed send for a `dry_run: true` shop print why it sent nothing.
-  Implement D-4's answer (under (a): the marker check and consumption in `src/send.ts`, and the
-  one-line hook change with its selftest). Each confirmed path still says that nothing was sent
+  Implement D-4: a confirmed send needs `--confirm` and `.price-watch/confirmed`, checked and
+  deleted by `guardedSend` in `src/send.ts` when a real send is attempted (not for a dry run or a
+  kill-switch dry run); refuse with `no confirmation marker: create .price-watch/confirmed to
+  approve this one send`. In `.claude/hooks/deny-outward-send.sh`, remove the `rm -f "$marker"` line
+  and its header comment about consuming, and replace the selftest's "marker consumed by the allowed
+  send" case with one asserting that the marker is still there. Tests call `guardedSend` and `main()`
+  with a temporary project directory. Each confirmed path still says that nothing was sent
   until items 6 and 8 land.
   - Assertion changes in `test/cli.test.ts`: the three `send` cases.
 - [ ] **6. The alert email** (decisions 10, 21; needs 2a and 5; end to end after 2a). Add the
@@ -925,5 +965,6 @@ the claim drafts.
   write, plus a rewrite of decision 22. The test asserts the line from D-1's worked example for
   2026-12-05.
 - [ ] **11. User docs** (decision 1; `documenter`; needs 2a to 10). Document the commands, the env
-  vars (names only), who runs a send and what a confirmed send needs (D-4), and the dry-run and
+  vars (names only), who runs a send and what a confirmed send needs (`--confirm` and a marker the human creates
+  each time, D-4), and the dry-run and
   kill-switch behaviour in `README.md`.

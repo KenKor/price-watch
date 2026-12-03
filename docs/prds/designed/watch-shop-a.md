@@ -10,7 +10,7 @@ submitted by Playwright. Nothing in `src/` is specific to shop A.
 
 **Status:** designed. Decisions 1 to 22 are settled: 6 and 13 to 16 by the user on 2026-12-03 in
 the PRD review, the rest with the user in the grilling session. D-4 was resolved with the user on
-2026-12-03, and so was D-3. D-1 and D-2 are open (see [Decisions](#decisions)).
+2026-12-03, and so were D-3 and D-2. D-1 is open (see [Decisions](#decisions)).
 
 ## Purpose and background
 
@@ -86,7 +86,7 @@ What exists today (verified at `82ecd22`; `src/`, `test/`, `shops/` and `sites/`
 |---|---|---|---|
 | `price-watch due` | Unchanged. | no | no |
 | `price-watch check` | Checks every due watch on its shop's product page. Updates watch states and drafts claims. | watchlist | no |
-| `price-watch bought <shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD]` | Records a purchase, and creates a watch if none exists (target: D-2). | watchlist | no |
+| `price-watch bought <shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD] [--target <price>]` | Records a purchase, and creates a watch if none exists (target: `--target`, else the price paid). | watchlist | no |
 | `price-watch report` | Lists claims closing soon, stale watches, and a count of unclaimed purchases in their window. | no | no |
 | `price-watch send alerts [--confirm]` | One email listing every `dropped` watch. After a confirmed send, those watches become `alerted`. | watchlist (if confirmed) | email (if confirmed) |
 | `price-watch send claim <shop> <order-number> [--confirm]` | Checks the price again, then submits one claim by Playwright. | watchlist (if confirmed) | web form (if confirmed) |
@@ -247,14 +247,21 @@ without it: `no confirmation marker: create .price-watch/confirmed to approve th
   the claim becomes `sent`.
 - On 12-10, `send claim` refuses in every case: `window closed on 2026-12-09`.
 
-### Bought (decision 5; target blocked by D-2)
+### Bought (decision 5; D-2)
 
 `price-watch bought shop-a A-MON27 --paid 329.00 --order A-1000001 --date 2026-11-25` checks that the
 shop has a shop file, that the price is a price and that the date is a calendar date. If `--date` is
 left out, it uses today. It refuses a duplicate `(shop, order_number)`, because a second record would
 corrupt the one-claim-per-purchase link. It appends the purchase, and creates a watch for
-`(shop, product)` if none exists, with a target set by D-2. It prints the last claimable date:
-`purchase A-1000001 recorded; claimable until 2026-12-09`.
+`(shop, product)` if none exists. It prints the last claimable date:
+`purchase A-1000001 recorded; claimable until 2026-12-09`. The optional `--target <price>` (a price,
+0 or more) sets the target of a watch it creates. Without it the target is the price paid, and the
+default is printed: `watch created with target 329.00 (the price paid; no --target given)`. So a
+new watch alerts on any price below what was paid. When a watch exists, `bought` never creates a
+second one and never changes its target: a `--target` that differs is reported, `watch for A-MON27
+exists with target 299.00; --target 279.00 not applied`. When the existing watch is `gone`, the
+purchase is recorded and a warning is printed, `watch for A-MON27 is gone; this purchase will not be
+checked for price protection`; the watch stays `gone` (D-2).
 
 Editing `watchlist.json` by hand works too, but the hand edit must add a watch for the same shop and
 product if none exists: `check` looks for price-protection drops only on due watches, so a purchase
@@ -352,9 +359,8 @@ driver behind a small interface, so no test uses the network, a mail server or a
 
 Decisions 1 to 22 are settled. Decisions 6 and 13 to 16 were settled by the user on 2026-12-03 in
 the PRD review; the rest were settled with the user in the grilling session. D-4 was resolved with
-the user on 2026-12-03, and so was D-3. D-1 and D-2 are open, and the walk order is **D-2, then D-1**:
+the user on 2026-12-03, and so were D-3 and D-2. D-1 is open, and it is the last:
 
-- D-2 changes the command syntax of item 3.
 - D-1 affects only item 10.
 
 No decision's options change with another's answer.
@@ -392,8 +398,9 @@ message naming the new shape, and is not migrated. Nothing writes the watchlist 
 unimplemented, so only a hand-written file can have that shape, and its owner edits it once.
 
 ### 5. `price-watch bought` (decided; the target of a created watch is D-2)
-`price-watch bought <shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD]`, where the date
-defaults to today. It records a purchase and creates a watch if none exists. Hand-editing
+`price-watch bought <shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD] [--target
+<price>]`, where the date defaults to today and the target of a created watch defaults to the price
+paid (D-2). It records a purchase and creates a watch if none exists. Hand-editing
 `watchlist.json` is also fine, as long as the edit also adds the watch (`check` only looks at due
 watches). *Motivation:* recording a purchase should be one command. The JSON file stays the source
 of truth.
@@ -617,7 +624,35 @@ exist in `CLAIM_STATES`.
   - Plan item 10 only. No other PRD edits these files.
 - **Interacts with.** Decisions 1, 17, 18 and 22. D-2, D-3 and D-4: none.
 
-### D-2: What target price does `bought` give a watch it creates, and what does it do with a watch that exists?            OPEN
+### D-2: What target price does `bought` give a watch it creates, and what does it do with a watch that exists?            RESOLVED 2026-12-03
+
+**RESOLVED 2026-12-03 with the user: option (c) with the price paid as the default, plus (e) and
+(h).** `bought` takes an optional `--target <price>`. Without it, a created watch's target is the
+price paid, and the command prints that: `watch created with target 329.00 (the price paid; no
+--target given)`. An existing watch keeps its target, and a differing `--target` is reported as not
+applied (e). A purchase whose watch is `gone` is recorded with a warning, and the watch stays `gone`
+(h). The purchase is recorded in every case.
+
+*Motivation (the user's words):* if a product was bought at that price, they want to hear when it
+gets cheaper. So the default is not the proposal's 0 but the price paid, which is option (a)'s
+target used as (c)'s printed default. The failure mode recorded under (a) is the intended behaviour
+here: a price-protection drop below the price paid is also a drop below target, so one check
+drafts the claim and makes the watch `dropped`, and the next `send alerts` mentions it. The
+default is printed, so nothing about it is silent. Verified facts it rests on (at `a644978`):
+`checkWatch` requires a `target_price` (`src/watchlist.ts:88`), a target of 0 can never fire
+(strict comparison, decision 2), and `dueWatches` skips `gone` (`:135`).
+
+*Rejected:*
+- **Default 0 (the proposal), or (b) with no flag.** Never alerts; the user wants the alert.
+- **(a) with no flag.** No way to set a different target when recording the purchase.
+- **(d) Refuse without `--target`.** Blocks recording the purchase, and no degraded answer corrupts
+  data, so the refusal has no stated reason.
+- **(f) Update the existing target.** Recording a purchase would silently rewrite a standing choice.
+- **(g) Refuse a `--target` when a watch exists.** Blocks the purchase over an alert setting.
+- **(i) Revive a `gone` watch.** The reason it was `gone` still holds, so the revival hides it.
+- **(j) Record silently.** The person believes the purchase is covered while it is never checked.
+
+Walk sheet, as walked:
 
 - **What it decides.** Decision 5 says that `bought` creates a watch when none exists, but a `Watch`
   needs a `target_price`. `checkWatch` calls `checkPrice(entry, "target_price", ...)`, so a watch
@@ -813,7 +848,7 @@ Walk sheet, as walked:
   substitution), `shops/shop-a.yaml` (one line), `test/shop-a-page.test.ts` (one case),
   `test/shop.test.ts` (`VALID` and a rejection case), the 404 rule in [Check](#check-decisions-2-6-7-8-14),
   plan items 2a and 7. Under (b), shop A's `price.url` changes instead. Under (a), nothing.
-- **Interacts with.** Decisions 6, 7, 13, 14 and 17. D-2, through how a watch becomes `gone`. D-1
+- **Interacts with.** Decisions 6, 7, 13, 14 and 17. D-2, settled: a purchase whose watch is `gone` is recorded with a warning. D-1
   and D-4: none.
 
 ### D-4: What does a confirmed send need when the human runs it?            RESOLVED 2026-12-03
@@ -953,9 +988,11 @@ the claim drafts.
   every purchase with an open window, no claim in any state, and `toCents(p) < toCents(paid_price)`,
   on in-stock readings only. Cover the worked example's claim column, the window's last day and the
   day after, a price equal to the price paid, and a second drop after a claim exists.
-- [ ] **3. `bought`** (decision 5; D-2; needs 2a and D-2). Parse and validate the arguments, refuse a
-  duplicate order number, create the watch, handle an existing and a `gone` watch as D-2 decides,
-  and print the last claimable date.
+- [ ] **3. `bought`** (decision 5; D-2; needs 2a). Parse and validate the arguments, including the
+  optional `--target`. Refuse a duplicate order number. Create the watch with `--target`, else the
+  price paid, and print which. Keep an existing watch's target and report a differing `--target` as
+  not applied. Record the purchase for a `gone` watch and warn. Print the last claimable date. Tests
+  cover each message, and that a purchase is recorded in every case.
 - [ ] **4. `report`** (decisions 1, 3; needs 2a). Show the 3-day claims list (`REPORT_DAYS = 3`, today
   included), stale watches with their last good check, and the unclaimed-purchase count. Tests cover
   the boundaries: claimable until today, today + 2 (both listed), and today + 3 (not listed).

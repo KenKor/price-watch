@@ -20,10 +20,19 @@ _Avoid_: shop config, adapter
 One thing a shop sells, named the way the shop names it (such as its SKU).
 _Avoid_: item, article
 
+**Product page**:
+The shop's own web page for a product, where the shop shows its price and whether it is in stock.
+_Avoid_: listing, price API
+
+**Out of stock**:
+A product the shop's product page shows it cannot sell right now; its price is noted but nothing
+follows from it.
+_Avoid_: unavailable, sold out
+
 ### Watching
 
 **Watchlist**:
-The person's own list of watches and claims.
+The person's own record of their watches, purchases and claims.
 
 **Watch**:
 The person's standing interest in one product at one shop, with a target price.
@@ -45,8 +54,19 @@ _Avoid_: price drop (ambiguous: see price-protection drop)
 A message telling the person that a watched product dropped below its target.
 _Avoid_: notification
 
+**Dropped watch**:
+A watch whose latest price is below its target and that no alert has covered yet.
+
+**Alerted watch**:
+A watch below its target that an alert has already covered; it is not alerted again until its price
+rises to the target or above.
+
 **Stale watch**:
 A watch whose last check could not read a price.
+
+**Gone watch**:
+A watch whose product page no longer exists; it is never checked again.
+_Avoid_: deleted, discontinued
 
 ### Price protection
 
@@ -72,8 +92,18 @@ _Avoid_: price drop (ambiguous: see drop below target)
 
 **Claim**:
 A request to a shop for price protection on one purchase, drafted when a price-protection drop is
-found.
+found. A purchase has at most one claim.
 _Avoid_: refund request, complaint
+
+**Drafted claim**:
+A claim prepared by price-watch and not yet sent to the shop.
+
+**Sent claim**:
+A claim submitted to the shop, with the shop's reference when its receipt could be read.
+
+**Claim outcome**:
+What the shop did with a sent claim, or that its window closed unsent: refunded, refused or expired.
+The person records it.
 
 **Report**:
 The person's overview of what needs attention: claims whose price-protection window closes soon and
@@ -87,3 +117,7 @@ A send that shows what would go out and sends nothing; every send is one unless 
 **Confirmed send**:
 A send the human explicitly approved for this one command.
 _Avoid_: approved send, live send
+
+**Kill switch**:
+A shop file's setting that makes every send for that shop a dry run, even a confirmed send.
+_Avoid_: dry-run mode, test mode

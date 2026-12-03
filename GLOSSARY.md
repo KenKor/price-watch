@@ -58,8 +58,8 @@ _Avoid_: notification
 A watch whose latest price is below its target and that no alert has covered yet.
 
 **Alerted watch**:
-A watch below its target that an alert has already covered; it is not alerted again until its price
-rises to the target or above.
+A watch below its target that an alert has already covered; it is alerted again only after its
+price rises to the target or above, or after a check that could not read a price.
 
 **Stale watch**:
 A watch whose last check could not read a price.

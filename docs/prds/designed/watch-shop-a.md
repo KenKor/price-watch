@@ -8,7 +8,8 @@ submitted by Playwright. Nothing in `src/` is specific to shop A.
 
 **Issue:** #2
 
-**Status:** designed. Decisions 1 to 22 are settled. D-1, D-2 and D-3 are open (see
+**Status:** designed. Decisions 1 to 22 are settled: 6 and 13 to 16 by the user on 2026-12-03 in
+the PRD review, the rest with the user in the grilling session. D-1 to D-4 are open (see
 [Decisions](#decisions)).
 
 ## Purpose and background
@@ -95,13 +96,17 @@ rule that a mistyped flag is refused, not read as a dry run (`main`, `case "send
 
 Both `send` forms match the hook's `price-watch[[:space:]]+send`, with or without `--confirm`. So:
 
-- **The human runs every `send`, dry run or confirmed, from their own terminal.** A confirmed send
-  through an agent also needs the human's one-shot marker, and uses it up.
+- **The human runs every `send`, dry run or confirmed, from their own terminal.** The hook does not
+  see the human's terminal. Whether the CLI itself also requires the marker there is D-4.
 - **Agents see `send` behaviour only through tests**, which call `main()` inside `npm test` with an
   injected transport and form driver. That command line does not match the hook.
 - The hook's deny message ("run it in dry-run, show the user what would be sent") cannot be followed
-  by an agent for `price-watch send`. This PRD leaves the hook unchanged: an agent that wants to show
-  a dry run asks the human to run it.
+  by an agent for `price-watch send`. An agent that wants to show a dry run asks the human to run it.
+- **The hook matches text, not intent.** It checks the whole command line, so any agent command that
+  merely *contains* the words `price-watch` and `send` in that order is denied: a ticket or PR body,
+  a commit message, a `grep`. Agents put such text in a file and pass the file: `gh issue create
+  --body-file`, `gh pr edit --body-file`, `git commit -F`, `grep -f`. This applies to every ticket
+  and PR for items 5 to 8.
 
 ### Watchlist model (decisions 4, 9, 18)
 
@@ -157,8 +162,10 @@ each due watch through an injected `fetch` (added to `CliEnv`; tests never use t
 
 1. `GET price.url` (one request per shop per run, shared by that shop's due watches). Parse the body
    with `node-html-parser`.
-2. **404** means `gone` for every due watch on that page. It is never checked again (`dueWatches`
-   already skips `gone`).
+2. **404.** When `price.url` names the product (`{{ product }}`), a 404 means `gone`, and the watch
+   is never checked again (`dueWatches` already skips `gone`). Shop A's URL names no product, so a
+   404 there is about the shared page, not one product; D-3 decides what it means (proposal:
+   `stale`).
 3. **Any other failure leaves the watch `stale`** and records no price. That covers a network error,
    a non-2xx response, no element matching `price.selector`, price text that is not a price
    (decision 14), the wrong currency, and a page that is not for the watched product (D-3).
@@ -170,26 +177,34 @@ each due watch through an injected `fetch` (added to `CliEnv`; tests never use t
    block. Errors name the shop, the product and a fixed reason (`HTTP 503`, `no element matches
    #price`, `price text is not a price`, `price is not in EUR`). They never quote page text.
 5. **Stock.** When the shop file has `in_stock_when`, the product is in stock when that selector
-   matches. Out of stock with a readable price: the price is recorded, `last_checked = today`, and
-   nothing fires: no state change and no claim draft (decision 7). Out of stock with no readable price
-   is `stale`. A shop file without `in_stock_when` treats the product as always in stock.
-6. A good, in-stock price `p` records `last_price` and `last_checked = today`, then applies the
-   transitions:
+   matches. A shop file without `in_stock_when` treats the product as always in stock. Out of stock
+   with no readable price is `stale`. Out of stock with a readable price is a good check: it records
+   `last_price` and `last_checked = today`, and nothing fires: no drop below target and no claim
+   draft (decision 7). It uses the out-of-stock column below.
+6. A good price `p` records `last_price` and `last_checked = today`, then applies the transitions:
 
-| State before | `p` < target | `p` >= target |
-|---|---|---|
-| `watching` | `dropped` | `watching` |
-| `stale` | `dropped` | `watching` |
-| `dropped` | `dropped` | `watching` |
-| `alerted` | `alerted` (no second alert) | `watching` |
+| State before | in stock, `p` < target | in stock, `p` >= target | out of stock |
+|---|---|---|---|
+| `watching` | `dropped` | `watching` | `watching` |
+| `stale` | `dropped` | `watching` | `watching` |
+| `dropped` | `dropped` | `watching` | `watching` |
+| `alerted` | `alerted` (no second alert) | `watching` | `alerted` if `p` < target, else `watching` |
 
-   A `dropped` watch whose price is back at or above target is no longer below target, so it goes
-   back to `watching` before any alert goes out.
+   - A `dropped` watch whose price is back at or above target, or that is out of stock, goes back to
+     `watching` before any alert goes out: there is nothing to buy at that price.
+   - A `stale` watch leaves `stale` on any good check, in or out of stock, so `last_checked` always
+     means the last good check.
+   - **Invariant:** a `dropped` watch's `last_price` is always the in-stock price below target that
+     made it `dropped`, because every later reading moves it out of `dropped` (to `watching` or
+     `stale`) or keeps it `dropped` with a new price that is still below target. `send alerts` reads
+     the price for each line from `last_price`.
+   - A `dropped` watch that goes `stale` drops out of the next `send alerts`. The next good check
+     below target makes it `dropped` again, so the alert is postponed, not lost.
 
-7. **Price-protection drops**, independent of the target and of the transition above. For every
-   purchase with the same shop and product, three things must hold: the window is open
-   (`purchase.date <= today <= lastClaimable`), the purchase has no claim in any state, and
-   `toCents(p) < toCents(paid_price)`. When all three hold, a claim
+7. **Price-protection drops**, independent of the target and of the transition above, on an
+   in-stock reading only. For every purchase with the same shop and product, three things must
+   hold: the window is open (`purchase.date <= today <= lastClaimable`), the purchase has no claim
+   in any state, and `toCents(p) < toCents(paid_price)`. When all three hold, a claim
    `{ shop, order_number, state: "drafted", drafted: today }` is appended.
 8. The watchlist is written once at the end. `check` prints one line per watch: new state, price, and
    any claim drafted.
@@ -317,9 +332,17 @@ driver behind a small interface, so no test uses the network, a mail server or a
 
 ## Decisions
 
-Decisions 1 to 22 are settled. D-1, D-2 and D-3 are open, and the walk order is **D-3, then D-2,
-then D-1**. D-3 blocks plan item 2 (`check`), on the critical path. D-2 changes the command syntax of
-item 3. D-1 affects only item 10. None of the three depends on another.
+Decisions 1 to 22 are settled. Decisions 6 and 13 to 16 were settled by the user on 2026-12-03 in
+the PRD review; the rest were settled with the user in the grilling session. D-1 to D-4 are open,
+and the walk order is **D-4, then D-3, then D-2, then D-1**:
+
+- D-4 decides what a confirmed send requires, which item 5 builds and items 6 and 8 rely on.
+- D-3 blocks item 2a (`check`), on the critical path.
+- D-2 changes the command syntax of item 3.
+- D-1 affects only item 10.
+
+No decision's options change with another's answer. D-2 and D-3 touch only through how a watch
+becomes `gone`, which D-3 settles first.
 
 ### 1. Scope (decided)
 The whole loop for shop A: `check`, the alert, `bought`, the claim draft, `send`, and a new `report`.
@@ -360,12 +383,13 @@ defaults to today. It records a purchase and creates a watch if none exists. Han
 watches). *Motivation:* recording a purchase should be one command. The JSON file stays the source
 of truth.
 
-### 6. Prices come from shop A's product page (decided)
+### 6. Prices come from shop A's product page (decided by the user, 2026-12-03)
 `check` reads the price and stock from shop A's product page, as its shop file says: `GET price.url`,
 the text of `price.selector` (`#price`, `€ 329.00`), and stock from whether `in_stock_when`
-(`#stock`) matches. 404 means `gone`; any other failure means `stale` with no price recorded. The
-page is untrusted: only the price text, the stock marker and the D-3 product match are read and
-checked.
+(`#stock`) matches. A failure means `stale` with no price recorded; what a 404 on shop A's shared
+page means is D-3. The page is untrusted: only the price text, the stock marker and the D-3 product
+match are read and checked. The user settled this on 2026-12-03, after checking the API premise
+against the repo's bytes.
 *Rejected: a JSON price API* (`api.shop-a.example/v1/products/{{ product }}`, with a key). No byte
 in the repo supports it, and every byte says otherwise:
 - the shop file's first line says "prices on the product page" and its source is `product-page`;
@@ -382,12 +406,14 @@ surface is three reads on one page.
 
 ### 7. Watch states (decided)
 `watching` (normal), `dropped` (below target, not yet alerted), `alerted` (a confirmed alert went
-out), `stale` (the last check could not read a price; it returns to `watching` on the next good
-check), `gone` (404). An `alerted` watch that rises back above target returns to `watching`, so it
-can alert again. Out of stock (decided by `in_stock_when`): the price is recorded and nothing fires.
-*Motivation:* these are the states `WATCH_STATES` already has, now given transitions. Re-arming after
-a rise means each new drop below target is news. *Consequence, as decided:* a watch alerted at 289.00
-that goes `stale` and then reads 285.00 passes through `watching` and alerts again. A stale spell
+out), `stale` (the last check could not read a price; it leaves `stale` on the next good check),
+`gone` (the product's page no longer exists; D-3 decides how a 404 on a shared page counts). An
+`alerted` watch that rises back above target returns to `watching`, so it can alert again. Out of
+stock (decided by `in_stock_when`): the price is recorded and nothing fires; the transition table
+in [Check](#check-decisions-2-6-7-8-14) gives every case. *Motivation:* these are the states
+`WATCH_STATES` already has, now given transitions. Re-arming after a rise means each new drop below
+target is news. *Consequence, as decided:* a watch alerted at 289.00 that goes `stale` and then
+reads 285.00 goes straight to `dropped` (the table's `stale` row) and alerts again. A stale spell
 between two prices below target causes a second alert.
 
 ### 8. The user runs `check` (decided)
@@ -420,33 +446,45 @@ made-up buyer in `test/fixtures/buyer.json`, which plan item 8 creates, since no
 *Motivation:* no personal data in the watchlist, logs, fixtures or issues (`review-checks.md`, and
 the watchlist's header comment).
 
-### 13. No new price source (decided; follows from 6)
+### 13. No new price source (decided by the user, 2026-12-03)
 `PRICE_SOURCES` stays `["product-page"]`, and shop A's `price` section is unchanged apart from D-3's
 answer. The schema change in `src/shop.ts` is a helper that reads `dry_run` (decision 21), plus
-whatever D-3 adds. *Motivation:* shop specifics stay in the shop file, and the one source the code
-knows is the one shop A uses.
+whatever D-3 adds. *Rejected:* adding an `api` source beside `product-page` for later use. No shop
+would use it, so it would be untested code with a fabricated shape, the problem decision 6
+rejected. *Motivation:* shop specifics stay in the shop file, and the one source the code knows is
+the one shop A uses.
 
-### 14. Reading the price text (decided; follows from 6)
+### 14. Reading the price text (decided by the user, 2026-12-03)
 The text of the price element, trimmed, must be the shop's currency (its code, such as `EUR`, or its
 symbol, `€`) and an amount of digits with an optional `.` and one or two decimals, in either order,
 with optional whitespace between them. Anything else is `stale` with `price text is not a price`:
 thousands separators, a decimal comma, words such as "from", ranges, or two prices. A different
-currency is `stale` with `price is not in EUR`. *Motivation:* a strict reading cannot turn
-untrusted text into a wrong price. A guessed format can, and a wrong price drafts wrong claims.
-Shop A's `€ 329.00` passes.
+currency is `stale` with `price is not in EUR`. *Rejected:*
+- a lenient reading that strips everything but digits and separators and guesses the locale: it
+  turns `from € 289.00` into 289.00 and `1.299,00` into 1.299, which are wrong prices;
+- reading the currency from the page's `data-currency` attribute: the shop file names no such
+  attribute, so `src/` would hard-code shop A's markup.
 
-### 15. The claim form lives on the product page (decided; follows from 6)
+*Motivation:* a strict reading cannot turn untrusted text into a wrong price. A guessed format can,
+and a wrong price drafts wrong claims. Shop A's `€ 329.00` passes.
+
+### 15. The claim form lives on the product page (decided by the user, 2026-12-03)
 Playwright opens `price.url`, where shop A's form and receipt live (`index.html:52-77`). There is no
-separate `claim.form.url`. *Motivation:* shop A's page carries both, and the contract test already
-checks the form against the same recorded page. A shop whose form lives elsewhere would add the
-field then; that is out of scope (decision 1).
+separate `claim.form.url`. *Rejected:* a required `claim.form.url`. For shop A it would repeat
+`price.url`, and no shop needs it to differ. *Motivation:* shop A's page carries both, and the
+contract test already checks the form against the same recorded page. A shop whose form lives
+elsewhere would add the field then; that is out of scope (decision 1).
 
-### 16. Local test setup (decided; follows from 6)
+### 16. Local test setup (decided by the user, 2026-12-03)
 The recorded page `test/fixtures/shop-a-page.html` and its contract test `test/shop-a-page.test.ts`
 stay. `check` and `send claim` tests inject a fake `fetch` that returns the fixture's bytes or a
 variant built from them, and never use the network. The demo needs no change: `npm run site` serves
-the page that `price.url` names. *Motivation:* the user can run the whole loop locally against the
-demo, and the suite stays offline.
+the page that `price.url` names. *Rejected:*
+- a demo API endpoint with a recorded JSON fixture: there is no API (decision 6);
+- tests that fetch the running demo: the suite would need a server and the network, against the
+  offline single tier.
+
+*Motivation:* the user can run the whole loop locally against the demo, and the suite stays offline.
 
 ### 17. `send` checks again (decided)
 At send time it checks the price again on the product page and fills `current_price`
@@ -463,9 +501,9 @@ the difference once per purchase. A second claim for the same purchase would be 
 `send alerts [--confirm]` sends every pending alert as one batch. `send claim <shop> <order-number>
 [--confirm]` sends exactly one claim per approval. Today's `send` takes only `--confirm`, so this
 changes it. Every `send`, dry run included, is run by the human; agents exercise it only through
-tests (see [Who runs a send](#who-runs-a-send)). The hook is unchanged. *Motivation:* claims involve
-money, and the human's marker in `.claude/hooks/deny-outward-send.sh` is one-shot, so one approval
-should mean one claim.
+tests (see [Who runs a send](#who-runs-a-send)). Whether the human's own confirmed send also needs
+the marker is D-4. *Motivation:* claims involve money, so one approval should mean one claim. For an
+agent's send, the one-shot marker in `.claude/hooks/deny-outward-send.sh` enforces that.
 
 ### 20. An unreadable receipt marks the claim sent (decided)
 If submit was clicked but no reference matches, the claim is marked `sent` with no reference and a
@@ -558,20 +596,27 @@ exist in `CLAIM_STATES`.
   - The `check` code path and `saveWatchlist`: options (a) and (c).
   - Possibly a new optional claim field: (c).
   - Decision 22's wording: options (a) and (c).
+  - `GLOSSARY.md`, the "Claim outcome" entry ("The person records it"): options (a) and (c), where
+    price-watch records `expired` itself.
   - Plan item 10 only. No other PRD edits these files.
-- **Interacts with.** Decisions 1, 17, 18 and 22. D-2 and D-3: none.
+- **Interacts with.** Decisions 1, 17, 18 and 22. D-2, D-3 and D-4: none.
 
-### D-2: What target price does `bought` give a watch it creates?            OPEN
+### D-2: What target price does `bought` give a watch it creates, and what does it do with a watch that exists?            OPEN
 
 - **What it decides.** Decision 5 says that `bought` creates a watch when none exists, but a `Watch`
   needs a `target_price`. `checkWatch` calls `checkPrice(entry, "target_price", ...)`, so a watch
-  without one fails to load. The syntax in decision 5 has no target flag. Plan item 3 hangs on this.
+  without one fails to load. The syntax in decision 5 has no target flag. It also decides what
+  `bought` does when a watch for the shop and product already exists, including a `gone` one. Plan
+  item 3 hangs on this.
 - **The facts that constrain the options.**
   - `target_price` must be a number of 0 or more (`checkPrice`).
   - Decision 2 makes the triggers independent. A price-protection drop needs only the purchase, so
     the target of a created watch affects alerts only, never claims.
   - A drop below target is strict, so a target of 0 can never fire.
   - `due` prints `target <n>` for every watch, so the value is visible there.
+  - An existing watch's target is a choice the person already made.
+  - `check` looks for price-protection drops only on due watches, and `dueWatches` skips `gone`. A
+    purchase whose only watch is `gone` is never checked, so it can never get a claim.
 - **Options.**
   - **(a) The target is the price paid.**
     - *Costs:* none in syntax.
@@ -591,24 +636,59 @@ exist in `CLAIM_STATES`.
   - **(d) Refuse without `--target` when a watch must be created.**
     - *Costs:* blocks recording the purchase, which is the write that matters for money.
     - *Reason test:* no degraded answer here corrupts data, so the refusal has no stated reason.
-- **Proposal.** (c) with default 0. The purchase is always recorded. Claims work immediately, and an
-  alert never fires on a target the user did not set. The default is printed, so it does not
-  degrade silently. The decision is the user's.
+  - **When a watch exists (any option above).** `bought` never creates a second watch. Choices for
+    the existing watch:
+    - **(e) Keep it as it is.** A `--target` that differs (under (c)) is reported, not applied:
+      `watch for A-MON27 exists with target 299.00; --target 279.00 not applied`.
+      - *Failure mode:* the person meant to change the target and must edit it by hand; the message
+        says so.
+    - **(f) Update its target** from `--target`.
+      - *Failure mode:* recording a purchase silently rewrites a standing choice, and a typo in
+        `--target` changes alerts with no other sign.
+    - **(g) Refuse** a `--target` when a watch exists.
+      - *Failure mode:* blocks recording the purchase over an alert setting, the same cost as (d).
+  - **When the existing watch is `gone`.** Choices:
+    - **(h) Record the purchase and warn:** `watch for A-MON27 is gone; this purchase will not be
+      checked for price protection`. The watch stays `gone`.
+      - *Failure mode:* none silent. The person sees that no claim can follow.
+    - **(i) Revive the watch** to `watching`.
+      - *Failure mode:* `gone` was set because the page no longer exists, so the next check sets it
+        `gone` again, or under D-3 (c) marks it `stale` forever. The revival hides that.
+    - **(j) Record the purchase silently.**
+      - *Failure mode:* silent. The purchase is never checked, and the person believes it is covered.
+      This is a bad answer that looks like a good one.
+- **Proposal.** (c) with default 0, plus (e) and (h). The purchase is always recorded. Claims work
+  immediately, and an alert never fires on a target the user did not set. The default, a target
+  that was not applied, and a purchase that cannot be checked are all printed, so nothing degrades
+  silently. The decision is the user's.
 - **Worked example.** `bought shop-a A-MON27 --paid 329.00 --order A-1000001` with no watch, then a
   check reading `€ 319.00` on shop A's page:
   - (a): a claim is drafted *and* the watch goes `dropped` (31900 < 32900). The next `send alerts`
     emails it.
   - (b), (c) with default 0: a claim is drafted and the watch stays `watching`.
   - (d): the purchase is refused, so neither happens.
-- **Impact.** `src/cli.ts`, the `bought` argument parser and usage line, and plan item 3. Under (c) or
-  (d), the wording of decision 5's syntax changes in the same commit.
-- **Interacts with.** Decisions 2 and 5. D-1 and D-3: none.
+
+  The same command when a watch with target 299 exists, with `--target 279.00`:
+  - (e): the purchase is recorded, the target stays 299.00, and the message says 279.00 was not
+    applied.
+  - (f): the target becomes 279.00.
+  - (g): the purchase is refused.
+
+  The same command when the A-MON27 watch is `gone`:
+  - (h): the purchase is recorded and the warning is printed. `report` counts it under purchases
+    in their window without a claim until the window closes.
+  - (i): the watch is `watching` again until the next check.
+  - (j): the purchase is recorded and nothing is said.
+- **Impact.** `src/cli.ts`, the `bought` argument parser, usage line and messages, and plan item 3.
+  Under (c) or (d), the wording of decision 5's syntax changes in the same commit.
+- **Interacts with.** Decisions 2 and 5. D-3, through how a watch becomes `gone`. D-1 and D-4: none.
 
 ### D-3: How does `check` know shop A's page is the watched product's page?            OPEN
 
 - **What it decides.** Shop A's `price.url` is one fixed URL with no `{{ product }}`, and a watch
   names a product. It decides what `check` and `send claim` do when the page they read may not be the
-  watched product's page. Plan item 2 (`check`) hangs on it, and so does the re-check in item 7.
+  watched product's page, what a 404 on that shared page means, and what happens when the product
+  leaves the page. Plan item 2a (`check`) hangs on it, and so does the re-check in item 7.
 - **The facts that constrain the options.**
   - `shops/shop-a.yaml`: `url: http://localhost:8080/`, with no product in it. The shop file names no
     product anywhere.
@@ -621,33 +701,51 @@ exist in `CLAIM_STATES`.
   - Decision 14: a wrong price is the expensive failure, because it drafts wrong claims and sends
     wrong alerts.
   - Review checks: shop-specific behaviour lives in the shop file, not in `src/`.
+  - **A 404 on a shared page is shop-wide.** With one URL for every product, one 404 (a restart, a
+    moved page, a brief outage) answers for every watch on the shop at once. `gone` is permanent:
+    `dueWatches` never checks a `gone` watch again, so treating that 404 as `gone` retires every
+    shop A watch for good.
+  - **A product can leave a shared page while the page stays up.** The page then answers 200 for
+    another product, or none. No 404 ever comes, so no watch for the removed product ever becomes
+    `gone` by itself.
 - **Options.**
   - **(a) One page per shop file, no check.** Every watch on shop A reads the same page.
     - *Costs:* none.
     - *Failure mode:* silent and costly. A watch on any other shop A product reads A-MON27's price,
       goes `dropped` on a price that is not its own, and a purchase of it gets a claim drafted
-      against another product's price. Nothing says so.
+      against another product's price. Nothing says so. A 404 makes every shop A watch `gone` for
+      good. A product removed from the page keeps reading whatever product replaced it.
     - *What degrades:* correctness for every product but one. *What still works:* the intake's one
       monitor.
   - **(b) `{{ product }}` required in `price.url`.** Shop A's URL becomes, for example,
     `http://localhost:8080/?sku={{ product }}`.
     - *Costs:* shop A's file changes to an address shop A does not use; its page lives at `/`.
     - *Failure mode:* on the demo, the query string is ignored, so every product still reads the
-      A-MON27 page: (a)'s silence, hidden behind a URL that looks per-product. Correct only for a
-      shop that really 404s an unknown product.
+      A-MON27 page: (a)'s silence, hidden behind a URL that looks per-product, and the demo never
+      returns a 404 for a product. Correct only for a shop that really 404s an unknown product;
+      there a 404 is per product, and `gone` is right.
     - *What degrades:* the shop file stops describing shop A. *What still works:* shops with real
       per-product URLs.
   - **(c) A product match in the shop file.** A new optional `price.product_when`, a selector
     template that must match on the page for it to count as the watched product's page. Shop A gets
     `product_when: '#product[data-sku="{{ product }}"]'`. No match means `stale` with
     `page is not for A-MON28`; `send claim` refuses the same way. `parseShop` requires either
-    `{{ product }}` in `price.url` or `product_when`, so no shop file can fall back to (a). A product
-    containing `"` or `\` is refused, so it cannot break out of the selector.
+    `{{ product }}` in `price.url` or `product_when`, so no shop file can fall back to (a). When
+    `price.url` has `{{ product }}`, `check` fills it in. A product containing `"` or `\` is
+    refused, so it cannot break out of the selector.
+    - **404 under (c):** for a URL with `{{ product }}`, a 404 means `gone`. For a fixed URL such as
+      shop A's, a 404 means `stale` with `HTTP 404`, never `gone`, so one outage cannot retire every
+      watch on the shop.
+    - **Removed product under (c):** the page answers but `product_when` does not match, so the
+      watch is `stale` with `page is not for A-MON28` on every run. It stays in the report's
+      `Stale watches:` list until the person sets it `gone` by hand in `watchlist.json`.
     - *Costs:* one field in the schema and in shop A's file, one contract-test case ("finds the
-      product"), and the product joins the three things read from the untrusted page.
+      product"), and the product match becomes one of the three things read from the untrusted page. A product
+      that is really gone from a fixed-URL shop stays `stale`, and is due on every run, until the
+      person retires it.
     - *Failure mode:* loud. The wrong product shows as `stale` with a reason in `check` and in the
       report. If shop A later drops `data-sku`, every watch goes `stale`, and the contract test
-      against a fresh recording fails first.
+      against a fresh recording fails first. Nothing on a fixed-URL shop becomes `gone` by itself.
     - *What degrades:* nothing silently. *What still works:* everything, and a future shop with
       per-product URLs uses `{{ product }}` instead.
   - **Rejected:** refusing a second product per shop (`bought` and the watchlist loader allow one
@@ -662,53 +760,154 @@ exist in `CLAIM_STATES`.
   - (b): the same on the demo, because `/?sku=A-MON28` serves the A-MON27 page.
   - (c): A-MON27 goes `dropped`. A-MON28 goes `stale` with `page is not for A-MON28`, shows under
     `Stale watches:` in the report, and gets no claim.
-- **Impact.** `src/shop.ts` (the field and the "url or product_when" rule), `shops/shop-a.yaml` (one
-  line), `test/shop-a-page.test.ts` (one case), `test/shop.test.ts` (`VALID` and a rejection case),
-  plan items 2 and 7. Under (b), shop A's `price.url` changes instead. Under (a), nothing.
-- **Interacts with.** Decisions 6, 13, 14 and 17. D-1 and D-2: none.
+
+  The next day `npm run site` is down for a restart and `check` gets HTTP 404:
+  - (a): both watches go `gone` and are never checked again. A-MON27's open claim window passes
+    unwatched.
+  - (b): on the demo, both go `gone` the same way.
+  - (c): both go `stale` with `HTTP 404`. The day after, the page is back and A-MON27 reads its
+    price again.
+- **Impact.** `src/shop.ts` (the field, the "url or product_when" rule and the `{{ product }}`
+  substitution), `shops/shop-a.yaml` (one line), `test/shop-a-page.test.ts` (one case),
+  `test/shop.test.ts` (`VALID` and a rejection case), the 404 rule in [Check](#check-decisions-2-6-7-8-14),
+  plan items 2a and 7. Under (b), shop A's `price.url` changes instead. Under (a), nothing.
+- **Interacts with.** Decisions 6, 7, 13, 14 and 17. D-2, through how a watch becomes `gone`. D-1
+  and D-4: none.
+
+### D-4: What does a confirmed send need when the human runs it?            OPEN
+
+- **What it decides.** It decides whether `src/` itself requires the human's marker for a confirmed
+  send, or whether `--confirm` alone is the approval when the human runs price-watch. Plan item 5
+  builds the gate; items 6 and 8 send through it.
+- **The facts that constrain the options.**
+  - `docs/agents/review-checks.md:5-6`: "A send needs `--confirm` on the command and the human's
+    marker (`.claude/hooks/deny-outward-send.sh`)." Reviewers check every diff against it.
+  - The hook sees only an agent's tool calls. The human's own terminal never runs it.
+  - Nothing in `src/` reads `.price-watch/confirmed`. `guardedSend` checks only `confirm === true`
+    (`src/send.ts`).
+  - The hook removes the marker when it allows a send (`rm -f "$marker"`, `:78`), *before* the
+    command runs.
+  - The hook denies any agent tool call that creates or touches the marker (`:57-67`). Only the human
+    creates it.
+  - The hook's pattern is a tripwire, as its header says (`:10-12`). Measured with the hook's own
+    regex: `npx price-watch send claim x --confirm` matches; `node bin/price-watch.js send claim x
+    --confirm` does not, because `.js` follows `price-watch`. So an agent can reach a confirmed
+    send without the hook ever seeing it.
+  - Decision 21's kill switch already makes every send for a `dry_run: true` shop a dry run, whoever
+    runs it.
+- **Options.**
+  - **(a) The CLI requires and consumes the marker.** A confirmed send needs `--confirm` *and* an
+    existing `.price-watch/confirmed`; `src/` deletes the marker once the send is attempted (one
+    marker, one send). The hook keeps requiring the marker for an agent's send but stops deleting
+    it, because the CLI is now the one consumer; otherwise the hook's deletion would make every
+    agent-run confirmed send fail.
+    - *Costs:* the human creates the marker before each confirmed send, in their own terminal too.
+      One line changes in the hook, which is course material.
+    - *Failure mode:* loud. A confirmed send without the marker refuses with a message naming it.
+      If the hook is not changed, agent-run confirmed sends always refuse, which is safe and visible.
+    - *What degrades:* one extra step per send for the human. *What still works:* the review check
+      as written, and the gate holds however price-watch is started.
+  - **(b) Reword the review check: `--confirm` is the human's approval in their own terminal.** The
+    marker stays the hook's gate for agents only. Nothing in `src/` changes for this.
+    - *Costs:* edit `review-checks.md` to say the marker gates agents, not the CLI.
+    - *Failure mode:* silent. An agent that starts the CLI by a path the hook does not match
+      (`node bin/price-watch.js send …`, a script file) makes a confirmed send with `--confirm`
+      alone. Only the kill switch stands in the way, and only until item 9.
+    - *What degrades:* the human gate for agents becomes a tripwire only. *What still works:* the
+      human's own sends, with no extra step.
+  - **(c) The CLI asks for typed confirmation** ("type the order number to send") on a confirmed
+    send.
+    - *Costs:* an interactive prompt in a CLI the user may run from cron (decision 8 covers only
+      `check`, but the habit carries).
+    - *Failure mode:* an agent can pipe the answer in, so it adds no gate against agents; it only
+      slows the human.
+    - *What degrades:* scripted use. *What still works:* the human's sends.
+  - **Rejected:** the CLI refuses every confirmed send unless stdin is a terminal. An agent can run
+    a command under a pseudo-terminal, so the check is no gate, and it breaks the human's own
+    scripted sends.
+- **Proposal.** (a). It is the only option where the review check holds as written and the gate
+  does not depend on the hook's pattern matching. Its cost is one step per send, which fits
+  decision 19's "one approval, one claim". The decision is the user's.
+- **Worked example.** Shop A after item 9 (`dry_run: false`), claim A-1000001 drafted, no marker.
+  - The human runs `send claim shop-a A-1000001 --confirm` in their terminal:
+    - (a): refused, `no confirmation marker: create .price-watch/confirmed to approve this one
+      send`. After `touch .price-watch/confirmed` and the same command: submitted, claim `sent`,
+      marker gone.
+    - (b), (c): submitted at once ((c) after the typed answer).
+  - An agent runs `node bin/price-watch.js send claim shop-a A-1000001 --confirm`, which the hook
+    does not match:
+    - (a): refused, no marker, and the agent cannot create one.
+    - (b): submitted. Nobody approved it.
+    - (c): submitted after the agent pipes the order number in.
+- **Impact.**
+  - `src/send.ts` (`guardedSend`) and the send paths in `src/cli.ts`: option (a). Plan item 5 adds
+    the gate; items 6 and 8 inherit it.
+  - `.claude/hooks/deny-outward-send.sh`, one line, and its selftest cases: option (a).
+  - `docs/agents/review-checks.md`: option (b).
+  - [Who runs a send](#who-runs-a-send) and decision 19's wording: every option.
+  - The user docs in item 11: every option.
+- **Interacts with.** Decisions 19 and 21. D-1, D-2 and D-3: none.
 
 ## Implementation plan
 
 Each item is one ticket. Each ticket starts with `PRD: watch-shop-a` and closes through its PR.
-Every item names what it needs first. Item 2 is the first vertical slice: shop A's price from its
-page, through the transitions, to a drafted claim, against the recorded page.
+Every item names what it needs first. Agents write ticket bodies, PR bodies and commit messages
+that mention a send through files (`--body-file`, `git commit -F`; see
+[Who runs a send](#who-runs-a-send)). Item 2a is the first vertical slice: shop A's price from its
+page, through the watch states, written to the watchlist, against the recorded page. Item 2b adds
+the claim drafts.
 
-- [ ] **1. Watchlist model** (decisions 3, 4, 9, 18; needs nothing). In `src/watchlist.ts`:
-  - add the `purchases` list and validate it;
-  - make `Claim` refer to its purchase by `(shop, order_number)`, without `purchase` or `product`;
-  - reject the old embedded shape with a message naming the new one;
-  - add `saveWatchlist`, `toCents`, the cents formatter and `lastClaimable`.
-  - Assertion changes in `test/watchlist.test.ts`: "is empty when the file does not exist" (it
+- [ ] **2a. `check` through the product page, to watch states** (decisions 3, 4, 6, 7, 8, 9, 14; D-3;
+  needs D-3).
+  - Watchlist model in `src/watchlist.ts`: add the `purchases` list and validate it; make `Claim`
+    refer to its purchase by `(shop, order_number)`, without `purchase` or `product`; reject the old
+    embedded shape with a message naming the new one; add `saveWatchlist`, `toCents`, the cents
+    formatter and `lastClaimable`.
+  - `check`: inject `fetch` in `CliEnv`; move `node-html-parser` from devDependencies to
+    dependencies; read the page (price text, stock, D-3's product match); apply D-3's 404 rule and
+    `stale` for other failures; apply the transition table, out-of-stock column included; write the
+    watchlist once.
+  - Under D-3 (b) or (c): fill `{{ product }}` into `price.url` when present. Under (c): add
+    `product_when` and the "url or product_when" rule to `src/shop.ts`, the line to
+    `shops/shop-a.yaml`, and "finds the product" to `test/shop-a-page.test.ts`.
+  - Assertion changes: in `test/watchlist.test.ts`, "is empty when the file does not exist" (it
     expects `{ watches: [], claims: [] }`) and "loads watches and claims" (it reads
-    `claims[0]?.purchase.order_number`).
-- [ ] **2. `check` through the product page** (decisions 2, 6, 7, 8, 9, 14, 18; D-3; needs 1 and
-  D-3). Inject `fetch` in `CliEnv`. Move `node-html-parser` from devDependencies to dependencies.
-  Implement the page reading (price text, stock, D-3's product match), 404 as `gone`, other failures
-  as `stale`, the transition table, and claim drafting. Write the watchlist once. Under D-3 (c), add
-  `product_when` to `src/shop.ts`, to `shops/shop-a.yaml` and to the contract test.
-  - Assertion change: `test/cli.test.ts` "says check is not implemented yet".
-  - Cover the worked example's six checks (12-01 to 12-06) against the recorded page and variants of
-    it, price texts that are not prices (`1.299,00`, `from € 289.00`), a price in another currency
-    (`$ 289.00`), a missing `#price`, and the untrusted-content test.
-- [ ] **3. `bought`** (decision 5; D-2; needs 1 and D-2). Parse and validate the arguments, refuse a
-  duplicate order number, create the watch, and print the last claimable date.
-- [ ] **4. `report`** (decisions 1, 3; needs 1). Show the 3-day claims list (`REPORT_DAYS = 3`, today
+    `claims[0]?.purchase.order_number`); in `test/cli.test.ts`, "says check is not implemented yet";
+    under D-3 (c), `VALID` in `test/shop.test.ts` gains `product_when` (it has neither that nor
+    `{{ product }}`, so every case built on it would fail the new rule), plus a case rejecting a
+    shop file with neither.
+  - Cover the worked example's watch column (12-01 to 12-06) against the recorded page and variants
+    of it, every out-of-stock cell of the transition table, price texts that are not prices
+    (`1.299,00`, `from € 289.00`), a price in another currency (`$ 289.00`), a missing `#price`,
+    D-3's 404 and wrong-product cases, and the untrusted-content test.
+- [ ] **2b. Price-protection drafts in `check`** (decisions 2, 3, 9, 18; needs 2a). Draft a claim for
+  every purchase with an open window, no claim in any state, and `toCents(p) < toCents(paid_price)`,
+  on in-stock readings only. Cover the worked example's claim column, the window's last day and the
+  day after, a price equal to the price paid, and a second drop after a claim exists.
+- [ ] **3. `bought`** (decision 5; D-2; needs 2a and D-2). Parse and validate the arguments, refuse a
+  duplicate order number, create the watch, handle an existing and a `gone` watch as D-2 decides,
+  and print the last claimable date.
+- [ ] **4. `report`** (decisions 1, 3; needs 2a). Show the 3-day claims list (`REPORT_DAYS = 3`, today
   included), stale watches with their last good check, and the unclaimed-purchase count. Tests cover
   the boundaries: claimable until today, today + 2 (both listed), and today + 3 (not listed).
   Claims past their window are not part of this item; see item 10.
-- [ ] **5. Split `send` and the kill switch** (decisions 19, 21; needs nothing). Add
-  `send alerts [--confirm]` and `send claim <shop> <order-number> [--confirm]`. Bare `send` and
-  unknown arguments print usage and send nothing. Add the `dry_run` helper to `src/shop.ts`, and make
-  a confirmed send for a `dry_run: true` shop print why it sent nothing. Each confirmed path still
-  says that nothing was sent until items 6 and 8 land.
+- [ ] **5. Split `send`, the kill switch and the confirmation gate** (decisions 19, 21; D-4; needs
+  D-4). Add `send alerts [--confirm]` and `send claim <shop> <order-number> [--confirm]`. Bare
+  `send` and unknown arguments print usage and send nothing. Add the `dry_run` helper to
+  `src/shop.ts`, and make a confirmed send for a `dry_run: true` shop print why it sent nothing.
+  Implement D-4's answer (under (a): the marker check and consumption in `src/send.ts`, and the
+  one-line hook change with its selftest). Each confirmed path still says that nothing was sent
+  until items 6 and 8 land.
   - Assertion changes in `test/cli.test.ts`: the three `send` cases.
-- [ ] **6. The alert email** (decisions 10, 21; needs 1 and 5; end to end after 2). Add the
+- [ ] **6. The alert email** (decisions 10, 21; needs 2a and 5; end to end after 2a). Add the
   `nodemailer` dependency behind an injected transport, fix the SMTP env var names and record them in
   decision 10. A dry run prints the email with the recipient as `$PRICE_WATCH_ALERT_TO`. A confirmed
   send leaves out shops with `dry_run: true`, and `dropped` becomes `alerted` only after the
-  transport accepts the message.
-- [ ] **7. `send claim`, up to the dry run** (decisions 12, 17, 18, 21; D-3; needs 1, 2 and 5). Find
-  the claim, refuse a closed window or a non-drafted claim, check again with item 2's page reading,
+  transport accepts the message. Each line's price is the watch's `last_price` (the `dropped`
+  invariant in [Check](#check-decisions-2-6-7-8-14)).
+- [ ] **7. `send claim`, up to the dry run** (decisions 12, 17, 18, 21; D-3; needs 2a and 5; end to
+  end after 2b). Find the claim, refuse a closed window or a non-drafted claim, check again with item
+  2a's page reading,
   refuse when the price is not below paid or the product is out of stock, fill the templates with
   buyer placeholders, and print.
 - [ ] **8. Playwright submit** (decisions 11, 12, 15, 20; needs 7). Add the `playwright` dependency
@@ -721,9 +920,10 @@ page, through the transitions, to a drafted claim, against the recorded page.
   `dry_run: false` against the demo only.
 - [ ] **9. Flip shop A to `dry_run: false`** (decision 21; human only, separately approved; needs 6
   and 8 tried by the human against the demo). This turns on both alerts and claims for shop A.
-- [ ] **10. Drafted claims past their window** (D-1; needs D-1, and 4 under (b) or 2 under (a) and
+- [ ] **10. Drafted claims past their window** (D-1; needs D-1, and 4 under (b) or 2b under (a) and
   (c)). Implement the answer. Under (b) this is a report section; under (a) or (c) it is a `check`
   write, plus a rewrite of decision 22. The test asserts the line from D-1's worked example for
   2026-12-05.
-- [ ] **11. User docs** (decision 1; `documenter`; needs 1 to 10). Document the commands, the env
-  vars (names only), who runs a send, and the dry-run and kill-switch behaviour in `README.md`.
+- [ ] **11. User docs** (decision 1; `documenter`; needs 2a to 10). Document the commands, the env
+  vars (names only), who runs a send and what a confirmed send needs (D-4), and the dry-run and
+  kill-switch behaviour in `README.md`.

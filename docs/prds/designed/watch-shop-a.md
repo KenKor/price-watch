@@ -10,7 +10,8 @@ submitted by Playwright. Nothing in `src/` is specific to shop A.
 
 **Status:** designed. Decisions 1 to 22 are settled: 6 and 13 to 16 by the user on 2026-12-03 in
 the PRD review, the rest with the user in the grilling session. D-4 was resolved with the user on
-2026-12-03, and so were D-3 and D-2. D-1 is open (see [Decisions](#decisions)).
+2026-12-03, and so were D-3, D-2 and D-1. All decisions are resolved (see
+[Decisions](#decisions)).
 
 ## Purpose and background
 
@@ -267,16 +268,20 @@ Editing `watchlist.json` by hand works too, but the hand edit must add a watch f
 product if none exists: `check` looks for price-protection drops only on due watches, so a purchase
 with no watch is never checked.
 
-### Report (decision 1; claims past their window: D-1)
+### Report (decision 1; D-1)
 
 `report` reads only, and sends nothing. Its 3-day horizon is a constant, `REPORT_DAYS = 3`, counted
-with today included: a drafted claim is listed when `today <= lastClaimable <= addDays(today, 2)`. On
-2026-12-07, after the worked example (claim still drafted, watch `watching`):
+with today included: a drafted claim is listed when `today <= lastClaimable <= addDays(today, 2)`. A
+drafted claim whose window has closed (`today > lastClaimable`) is listed under `Window closed, not
+sent:` on every run, until the person sets its state by hand (decision 22). Nothing writes the state
+(D-1). On 2026-12-07, after the worked example (claim still drafted, watch `watching`):
 
 ```
 2026-12-07 report
 Claims closing within 3 days:
   shop-a  A-MON27  order A-1000001  drafted 2026-12-02  claimable until 2026-12-09
+Window closed, not sent:
+  none
 Stale watches:
   none
 Purchases in their window without a claim: 0
@@ -284,7 +289,9 @@ Purchases in their window without a claim: 0
 
 Empty sections print `none`. Had the report run on 12-04, after the HTTP 503, the claim would not be
 listed yet (12-09 is after 12-06), and `Stale watches:` would show `shop-a  A-MON27  last good check
-2026-12-03`. Drafted claims whose window has already closed are covered by D-1.
+2026-12-03`. Had A-1000001 still been drafted on 2026-12-10, it would leave the 3-day list and
+appear as `Window closed, not sent:` with `shop-a  A-MON27  order A-1000001  drafted 2026-12-02
+claimable until 2026-12-09`, and `send claim` would refuse it.
 
 ### Send alerts (decisions 10, 19, 21)
 
@@ -359,16 +366,15 @@ driver behind a small interface, so no test uses the network, a mail server or a
 
 Decisions 1 to 22 are settled. Decisions 6 and 13 to 16 were settled by the user on 2026-12-03 in
 the PRD review; the rest were settled with the user in the grilling session. D-4 was resolved with
-the user on 2026-12-03, and so were D-3 and D-2. D-1 is open, and it is the last:
-
-- D-1 affects only item 10.
+the user on 2026-12-03, and so were D-3, D-2 and D-1. No decision is open.
 
 No decision's options change with another's answer.
 
 ### 1. Scope (decided)
 The whole loop for shop A: `check`, the alert, `bought`, the claim draft, `send`, and a new `report`.
 `report` lists drafted claims whose window closes within 3 days (today included) with their last
-claimable date, and stale watches with their last good check date. It ends with one line counting
+claimable date, drafted claims whose window has closed until the person sets a state (D-1), and
+stale watches with their last good check date. It ends with one line counting
 purchases still in their window that have no claim. The 3 days is a fixed constant, and `report` is
 local, not a send. Nothing in `src/` is specific to shop A. Out of scope: more shops, other price
 sources, other claim channels, other alert channels. *Motivation:* the user wants the
@@ -546,7 +552,30 @@ receipt is unproven, whatever flag is typed.
 work. *Motivation:* the outcome arrives from the shop outside price-watch, and the states already
 exist in `CLAIM_STATES`.
 
-### D-1: What happens to a `drafted` claim whose price-protection window closes before it is sent?            OPEN
+### D-1: What happens to a `drafted` claim whose price-protection window closes before it is sent?            RESOLVED 2026-12-03
+
+**RESOLVED 2026-12-03 with the user: option (b), remind.** `report` gets a section `Window closed,
+not sent:` listing every `drafted` claim with `today > lastClaimable` and its last claimable date. It
+stays on every run until the person sets a state by hand. Nothing writes, so decision 22 and the
+report's read-only role are untouched.
+
+*Motivation (the user's words):* a claim missed is money lost, so it must stay visible until the user
+resolves it. Verified facts it rests on (at `32d04be`): `expired` exists in `CLAIM_STATES`
+(`src/watchlist.ts:11`) and no code sets any claim state; `send claim` refuses a closed window
+(decision 17), so only visibility is at stake; the 3-day list drops a claim the day after its last
+claimable date, which is the gap the section fills. The accepted failure mode: a closed claim stays
+`drafted`, so future code that counts `drafted` claims as actionable would be wrong, and any such
+code needs a test that excludes closed ones.
+
+*Rejected:*
+- **(a) Expire quietly.** Silent: a claim the user meant to send lapses with no notice, and code
+  writes a state that decision 22 gives to the human.
+- **(c) Expire and report once.** The "once" needs a new field or a time box, and a user who misses
+  the time box never sees the notice: (a)'s silence, delayed.
+- **A refusal** (for example `check` exiting non-zero while a closed drafted claim exists). It would
+  block price checks for every watch over one bookkeeping entry.
+
+Walk sheet, as walked:
 
 - **What it decides.** It decides what price-watch does with a claim that is still `drafted` the day
   after its last claimable date. Plan item 10 hangs on it, and so do the report's handling of such
@@ -996,7 +1025,7 @@ the claim drafts.
 - [ ] **4. `report`** (decisions 1, 3; needs 2a). Show the 3-day claims list (`REPORT_DAYS = 3`, today
   included), stale watches with their last good check, and the unclaimed-purchase count. Tests cover
   the boundaries: claimable until today, today + 2 (both listed), and today + 3 (not listed).
-  Claims past their window are not part of this item; see item 10.
+  The `Window closed, not sent:` section is item 10.
 - [ ] **5. Split `send`, the kill switch and the confirmation gate** (decisions 19, 21; D-4). Add `send alerts [--confirm]` and
   `send claim <shop> <order-number> [--confirm]`. Bare
   `send` and unknown arguments print usage and send nothing. Add the `dry_run` helper to
@@ -1031,10 +1060,12 @@ the claim drafts.
   `dry_run: false` against the demo only.
 - [ ] **9. Flip shop A to `dry_run: false`** (decision 21; human only, separately approved; needs 6
   and 8 tried by the human against the demo). This turns on both alerts and claims for shop A.
-- [ ] **10. Drafted claims past their window** (D-1; needs D-1, and 4 under (b) or 2b under (a) and
-  (c)). Implement the answer. Under (b) this is a report section; under (a) or (c) it is a `check`
-  write, plus a rewrite of decision 22. The test asserts the line from D-1's worked example for
-  2026-12-05.
+- [ ] **10. Drafted claims past their window** (D-1; needs 4). Add the report section `Window
+  closed, not sent:`, listing every `drafted` claim with `today > lastClaimable` and its last
+  claimable date, on every run until a state is set by hand. Nothing writes. The test asserts that
+  the 2026-12-05 report shows `shop-a A-MON27 order A-1000002, claimable until 2026-12-04` for a
+  claim drafted 2026-12-02 on a purchase of 2026-11-20 (window 14 days), that it is still there the
+  next day, and that it is gone once the state is `expired`.
 - [ ] **11. User docs** (decision 1; `documenter`; needs 2a to 10). Document the commands, the env
   vars (names only), who runs a send and what a confirmed send needs (`--confirm` and a marker the human creates
   each time, D-4), and the dry-run and

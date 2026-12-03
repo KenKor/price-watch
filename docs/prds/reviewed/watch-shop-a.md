@@ -8,10 +8,14 @@ submitted by Playwright. Nothing in `src/` is specific to shop A.
 
 **Issue:** #2
 
-**Status:** designed. Decisions 1 to 22 are settled: 6 and 13 to 16 by the user on 2026-12-03 in
-the PRD review, the rest with the user in the grilling session. D-4 was resolved with the user on
-2026-12-03, and so were D-3, D-2 and D-1. All decisions are resolved (see
-[Decisions](#decisions)).
+**Status:** reviewed, 2026-12-03. Decisions 1 to 22 are settled: 6 and 13 to 16 by the user on
+2026-12-03 in the PRD review, the rest with the user in the grilling session. D-1 to D-4 were
+resolved with the user on 2026-12-03 (see [Decisions](#decisions)), and the user passed the
+review. No decision is open. Item 2a goes first; items 3 and 5 follow it. The behaviour the
+decisions settled is covered by the one test tier, vitest in `test/` (`npm test`), through tests
+already named in items 2a, 3, 5 and 10, so no new test item is needed. The D-3 selector
+`#product[data-sku="..."]` was not measured against `node-html-parser` during the walk; item 2a's
+"finds the product" contract case proves it.
 
 ## Purpose and background
 

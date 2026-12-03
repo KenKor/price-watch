@@ -5,8 +5,9 @@
 ### new/ (0): untriaged intake
 
 
-### triaged/ (0): triaged, tracked as an issue
+### triaged/ (1): triaged, tracked as an issue
 
+- [watch-shop-a.md](triaged/watch-shop-a.md)
 
 ### research/ (0): spike in progress
 

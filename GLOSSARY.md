@@ -65,7 +65,7 @@ price rises to the target or above, or after a check that could not read a price
 A watch whose last check could not read a price.
 
 **Gone watch**:
-A watch whose product page no longer exists; it is never checked again.
+A watch whose own product page no longer exists (a 404 on a URL that names the product); it is never checked again. On a shop with one shared page a 404 or a missing product only makes a watch stale.
 _Avoid_: deleted, discontinued
 
 ### Price protection

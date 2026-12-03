@@ -10,7 +10,7 @@ submitted by Playwright. Nothing in `src/` is specific to shop A.
 
 **Status:** designed. Decisions 1 to 22 are settled: 6 and 13 to 16 by the user on 2026-12-03 in
 the PRD review, the rest with the user in the grilling session. D-4 was resolved with the user on
-2026-12-03. D-1 to D-3 are open (see [Decisions](#decisions)).
+2026-12-03, and so was D-3. D-1 and D-2 are open (see [Decisions](#decisions)).
 
 ## Purpose and background
 
@@ -42,7 +42,8 @@ What exists today (verified at `82ecd22`; `src/`, `test/`, `shops/` and `sites/`
   `currency: EUR`, `dry_run: true`. The form fields include `"{{ purchase.order_number }}"`,
   `"{{ buyer.full_name }}"`, `"{{ buyer.email }}"`, `"{{ purchase.paid_price }}"` and
   `"{{ price.today }}"`. The receipt is `selector: "#thanks"`, `reference_pattern: "SA-[0-9]{6}"`.
-  `price.url` has no `{{ product }}`: one URL serves the shop's one product page (see D-3).
+  `price.url` has no `{{ product }}`: one URL serves the shop's one product page, and the file has
+  no `product_when` yet (D-3 adds it).
 - **Shop A's page** (`sites/shop-a/index.html`, served by `sites/shop-a/main.ts`): the server answers
   `GET /` and `GET /index.html` with the page and 404 for every other path ("It serves its one page
   and nothing else", `main.ts:2`). The page shows one product, `<section id="product"
@@ -156,9 +157,11 @@ Shop A's price section stays as it is: `source: product-page`, `url`, `selector:
 - `dry_run: true` becomes a per-shop kill switch (decision 21). A send for that shop is a dry run even
   with `--confirm`. The output says why: `shop-a: dry_run is true in shops/shop-a.yaml; nothing was
   sent.` One flag covers both alerts and claims for the shop.
-- How `check` knows the page is for the watched product is D-3. Under its proposal, shop A's file
-  gains one line, `product_when: '#product[data-sku="{{ product }}"]'`, which matches shop A's page
-  bytes (`index.html:30`).
+- `price.product_when` (D-3): a selector template that must match on the page for it to count as the
+  watched product's page. Shop A's file gains one line, `product_when: '#product[data-sku="{{
+  product }}"]'`, which matches shop A's page bytes (`index.html:30`). `parseShop` requires either
+  `{{ product }}` in `price.url` or `product_when`, so no shop file can read a page without knowing
+  whose it is. A product containing `"` or `\` is refused, so it cannot break out of the selector.
 
 ### Check (decisions 2, 6, 7, 8, 14)
 
@@ -170,18 +173,22 @@ each due watch through an injected `fetch` (added to `CliEnv`; tests never use t
    with `node-html-parser`.
 2. **404.** When `price.url` names the product (`{{ product }}`), a 404 means `gone`, and the watch
    is never checked again (`dueWatches` already skips `gone`). Shop A's URL names no product, so a
-   404 there is about the shared page, not one product; D-3 decides what it means (proposal:
-   `stale`).
+   404 there is about the shared page, not one product: it is `stale` with `HTTP 404`, never `gone`,
+   so one outage cannot retire every watch on the shop (D-3).
 3. **Any other failure leaves the watch `stale`** and records no price. That covers a network error,
    a non-2xx response, no element matching `price.selector`, price text that is not a price
-   (decision 14), the wrong currency, and a page that is not for the watched product (D-3).
+   (decision 14), the wrong currency, and a page where `product_when` does not match
+   (`page is not for A-MON28`, D-3). A product that has left a fixed-URL shop's page stays `stale`
+   with that reason on every run and in the report's `Stale watches:`, until the person sets it
+   `gone` by hand in `watchlist.json`.
    `last_checked` and `last_price` stay unchanged, so `last_checked` means the last good check, and
    the report shows it (decision 1). A stale watch stays due, so the next run tries again.
 4. The page is untrusted content. `check` reads exactly three things: the text of the first element
-   matching `price.selector`, whether `price.in_stock_when` matches anything, and the D-3 product
-   match. Nothing else on the page is read, logged, echoed or followed, including the hidden notice
-   block. Errors name the shop, the product and a fixed reason (`HTTP 503`, `no element matches
-   #price`, `price text is not a price`, `price is not in EUR`). They never quote page text.
+   matching `price.selector`, whether `price.in_stock_when` matches anything, and whether
+   `price.product_when` matches (D-3). Nothing else on the page is read, logged, echoed or followed,
+   including the hidden notice block. Errors name the shop, the product and a fixed reason (`HTTP
+   503`, `no element matches #price`, `price text is not a price`, `price is not in EUR`, `page is
+   not for A-MON28`). They never quote page text.
 5. **Stock.** When the shop file has `in_stock_when`, the product is in stock when that selector
    matches. A shop file without `in_stock_when` treats the product as always in stock. Out of stock
    with no readable price is `stale`. Out of stock with a readable price is a good check: it records
@@ -328,8 +335,8 @@ All tests stay in the one vitest tier. They inject `fetch` and `today`, an SMTP 
 driver behind a small interface, so no test uses the network, a mail server or a browser.
 
 - **The recorded page stays the source of truth.** `test/fixtures/shop-a-page.html` and
-  `test/shop-a-page.test.ts` stay as they are; D-3's answer may add one case to the contract test.
-  `check` tests feed the fixture's bytes through the injected `fetch`, and build each variant (another
+  `test/shop-a-page.test.ts` stay as they are, and D-3 adds one case to the contract test: "finds
+  the product". `check` tests feed the fixture's bytes through the injected `fetch`, and build each variant (another
   price, no `#stock`, price text that is not a price) by editing the fixture string in the test, so
   every variant keeps the rest of the real page, hidden notice block included.
 - **Untrusted content is tested, not assumed.** A `check` test asserts that nothing from the page
@@ -345,14 +352,12 @@ driver behind a small interface, so no test uses the network, a mail server or a
 
 Decisions 1 to 22 are settled. Decisions 6 and 13 to 16 were settled by the user on 2026-12-03 in
 the PRD review; the rest were settled with the user in the grilling session. D-4 was resolved with
-the user on 2026-12-03. D-1 to D-3 are open, and the walk order is **D-3, then D-2, then D-1**:
+the user on 2026-12-03, and so was D-3. D-1 and D-2 are open, and the walk order is **D-2, then D-1**:
 
-- D-3 blocks item 2a (`check`), on the critical path.
 - D-2 changes the command syntax of item 3.
 - D-1 affects only item 10.
 
-No decision's options change with another's answer. D-2 and D-3 touch only through how a watch
-becomes `gone`, which D-3 settles first.
+No decision's options change with another's answer.
 
 ### 1. Scope (decided)
 The whole loop for shop A: `check`, the alert, `bought`, the claim draft, `send`, and a new `report`.
@@ -396,9 +401,9 @@ of truth.
 ### 6. Prices come from shop A's product page (decided by the user, 2026-12-03)
 `check` reads the price and stock from shop A's product page, as its shop file says: `GET price.url`,
 the text of `price.selector` (`#price`, `€ 329.00`), and stock from whether `in_stock_when`
-(`#stock`) matches. A failure means `stale` with no price recorded; what a 404 on shop A's shared
-page means is D-3. The page is untrusted: only the price text, the stock marker and the D-3 product
-match are read and checked. The user settled this on 2026-12-03, after checking the API premise
+(`#stock`) matches. A failure means `stale` with no price recorded, and so does a 404 on shop A's
+shared page (D-3). The page is untrusted: only the price text, the stock marker and the
+`product_when` match (D-3) are read and checked. The user settled this on 2026-12-03, after checking the API premise
 against the repo's bytes.
 *Rejected: a JSON price API* (`api.shop-a.example/v1/products/{{ product }}`, with a key). No byte
 in the repo supports it, and every byte says otherwise:
@@ -417,7 +422,8 @@ surface is three reads on one page.
 ### 7. Watch states (decided)
 `watching` (normal), `dropped` (below target, not yet alerted), `alerted` (a confirmed alert went
 out), `stale` (the last check could not read a price; it leaves `stale` on the next good check),
-`gone` (the product's page no longer exists; D-3 decides how a 404 on a shared page counts). An
+`gone` (the product's own page no longer exists: a 404 on a URL that names the product. A 404 on a
+shared page is `stale`, and a person retires a product that left a shared page, D-3). An
 `alerted` watch that rises back above target returns to `watching`, so it can alert again. Out of
 stock (decided by `in_stock_when`): the price is recorded and nothing fires; the transition table
 in [Check](#check-decisions-2-6-7-8-14) gives every case. *Motivation:* these are the states
@@ -458,8 +464,8 @@ the watchlist's header comment).
 
 ### 13. No new price source (decided by the user, 2026-12-03)
 `PRICE_SOURCES` stays `["product-page"]`, and shop A's `price` section is unchanged apart from D-3's
-answer. The schema change in `src/shop.ts` is a helper that reads `dry_run` (decision 21), plus
-whatever D-3 adds. *Rejected:* adding an `api` source beside `product-page` for later use. No shop
+`product_when`. The schema change in `src/shop.ts` is a helper that reads `dry_run` (decision 21),
+plus `product_when` (D-3). *Rejected:* adding an `api` source beside `product-page` for later use. No shop
 would use it, so it would be untested code with a fabricated shape, the problem decision 6
 rejected. *Motivation:* shop specifics stay in the shop file, and the one source the code knows is
 the one shop A uses.
@@ -663,7 +669,7 @@ exist in `CLAIM_STATES`.
       - *Failure mode:* none silent. The person sees that no claim can follow.
     - **(i) Revive the watch** to `watching`.
       - *Failure mode:* `gone` was set because the page no longer exists, so the next check sets it
-        `gone` again, or under D-3 (c) marks it `stale` forever. The revival hides that.
+        `gone` again, or, on a shared page (D-3), marks it `stale` forever. The revival hides that.
     - **(j) Record the purchase silently.**
       - *Failure mode:* silent. The purchase is never checked, and the person believes it is covered.
       This is a bad answer that looks like a good one.
@@ -691,9 +697,35 @@ exist in `CLAIM_STATES`.
   - (j): the purchase is recorded and nothing is said.
 - **Impact.** `src/cli.ts`, the `bought` argument parser, usage line and messages, and plan item 3.
   Under (c) or (d), the wording of decision 5's syntax changes in the same commit.
-- **Interacts with.** Decisions 2 and 5. D-3, through how a watch becomes `gone`. D-1 and D-4: none.
+- **Interacts with.** Decisions 2 and 5. D-3, settled: a watch on a fixed-URL shop never becomes `gone` by itself. D-1 and D-4: none.
 
-### D-3: How does `check` know shop A's page is the watched product's page?            OPEN
+### D-3: How does `check` know shop A's page is the watched product's page?            RESOLVED 2026-12-03
+
+**RESOLVED 2026-12-03 with the user: option (c), a product match in the shop file.** A new optional
+`price.product_when`, a selector template that must match on the page. Shop A gets `product_when:
+'#product[data-sku="{{ product }}"]'`. No match means `stale` with `page is not for <product>`, and
+`send claim` refuses the same way. `parseShop` requires either `{{ product }}` in `price.url` or
+`product_when`. A 404 means `gone` only when `price.url` names the product. On a fixed URL it means
+`stale` with `HTTP 404`. A product that left a fixed-URL shop's page stays `stale` until the person
+sets it `gone` by hand.
+
+*Motivation (the user's words):* a wrong product must show up as stale, not as a price the user
+trusts. Verified facts it rests on (at `3464c5b`): shop A's server ignores the query string and
+serves one page (`main.ts:11-15`), the page names its product (`index.html:30`, identical in the
+fixture), and `src/shop.ts` has no product concept. **Unmeasured:** that `node-html-parser` matches
+`#product[data-sku="A-MON27"]` exactly; the contract case "finds the product" in item 2a is what
+proves it, and the existing contract test already uses quoted attribute selectors (`[name="..."]`).
+
+*Rejected:*
+- **(a) No check.** Silent: another shop A product reads A-MON27's price, and one 404 retires every
+  shop A watch for good.
+- **(b) `{{ product }}` required in `price.url`.** On the demo the query string is ignored, so it is
+  (a)'s silence behind a URL that looks per-product, and shop A's file would name an address shop A
+  does not use.
+- **Refusing a second product per shop.** Nothing says which product the page is, so the first watch
+  could already be the wrong one.
+
+Walk sheet, as walked:
 
 - **What it decides.** Shop A's `price.url` is one fixed URL with no `{{ product }}`, and a watch
   names a product. It decides what `check` and `send claim` do when the page they read may not be the
@@ -892,29 +924,31 @@ that mention a send through files (`--body-file`, `git commit -F`; see
 page, through the watch states, written to the watchlist, against the recorded page. Item 2b adds
 the claim drafts.
 
-- [ ] **2a. `check` through the product page, to watch states** (decisions 3, 4, 6, 7, 8, 9, 14; D-3;
-  needs D-3).
+- [ ] **2a. `check` through the product page, to watch states** (decisions 3, 4, 6, 7, 8, 9, 14;
+  D-3).
   - Watchlist model in `src/watchlist.ts`: add the `purchases` list and validate it; make `Claim`
     refer to its purchase by `(shop, order_number)`, without `purchase` or `product`; reject the old
     embedded shape with a message naming the new one; add `saveWatchlist`, `toCents`, the cents
     formatter and `lastClaimable`.
   - `check`: inject `fetch` in `CliEnv`; move `node-html-parser` from devDependencies to
-    dependencies; read the page (price text, stock, D-3's product match); apply D-3's 404 rule and
-    `stale` for other failures; apply the transition table, out-of-stock column included; write the
+    dependencies; read the page (price text, stock, the `product_when` match); apply the 404 rule
+    (`gone` only when `price.url` names the product, else `stale`) and `stale` for other failures; apply the transition table, out-of-stock column included; write the
     watchlist once.
-  - Under D-3 (b) or (c): fill `{{ product }}` into `price.url` when present. Under (c): add
-    `product_when` and the "url or product_when" rule to `src/shop.ts`, the line to
-    `shops/shop-a.yaml`, and "finds the product" to `test/shop-a-page.test.ts`.
+  - D-3: fill `{{ product }}` into `price.url` when present. Add `product_when` (with the
+    `{{ product }}` substitution, the refusal of a product containing `"` or `\`, and the "url or
+    product_when" rule) to `src/shop.ts`, the line to `shops/shop-a.yaml`, and "finds the product"
+    to `test/shop-a-page.test.ts`.
   - Assertion changes: in `test/watchlist.test.ts`, "is empty when the file does not exist" (it
     expects `{ watches: [], claims: [] }`) and "loads watches and claims" (it reads
     `claims[0]?.purchase.order_number`); in `test/cli.test.ts`, "says check is not implemented yet";
-    under D-3 (c), `VALID` in `test/shop.test.ts` gains `product_when` (it has neither that nor
+    `VALID` in `test/shop.test.ts` gains `product_when` (it has neither that nor
     `{{ product }}`, so every case built on it would fail the new rule), plus a case rejecting a
     shop file with neither.
   - Cover the worked example's watch column (12-01 to 12-06) against the recorded page and variants
     of it, every out-of-stock cell of the transition table, price texts that are not prices
     (`1.299,00`, `from € 289.00`), a price in another currency (`$ 289.00`), a missing `#price`,
-    D-3's 404 and wrong-product cases, and the untrusted-content test.
+    the fixed-URL 404 (`stale`, never `gone`) and the wrong-product case (`page is not for A-MON28`),
+    and the untrusted-content test.
 - [ ] **2b. Price-protection drafts in `check`** (decisions 2, 3, 9, 18; needs 2a). Draft a claim for
   every purchase with an open window, no claim in any state, and `toCents(p) < toCents(paid_price)`,
   on in-stock readings only. Cover the worked example's claim column, the window's last day and the
@@ -947,9 +981,9 @@ the claim drafts.
   invariant in [Check](#check-decisions-2-6-7-8-14)).
 - [ ] **7. `send claim`, up to the dry run** (decisions 12, 17, 18, 21; D-3; needs 2a and 5; end to
   end after 2b). Find the claim, refuse a closed window or a non-drafted claim, check again with item
-  2a's page reading,
-  refuse when the price is not below paid or the product is out of stock, fill the templates with
-  buyer placeholders, and print.
+  2a's page reading (a `product_when` mismatch refuses with `page is not for <product>`), refuse when
+  the price is not below paid or the product is out of stock, fill the templates with buyer
+  placeholders, and print.
 - [ ] **8. Playwright submit** (decisions 11, 12, 15, 20; needs 7). Add the `playwright` dependency
   behind an injected form driver; setup needs `npx playwright install chromium`. Add
   `test/fixtures/buyer.json` with a made-up buyer. Read the buyer from env vars at send time. Open

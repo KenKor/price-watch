@@ -1,0 +1,27 @@
+# Shop A: prices on the product page, price-protection claims by web form. Fictitious shop for the training sandbox.
+name: shop-a
+display_name: Shop A
+currency: EUR
+price:
+  source: product-page
+  url: http://localhost:8080/
+  selector: "#price"
+  in_stock_when: "#stock"
+check_every: 1-day          # how often a watched product is checked
+claim:
+  window_days: 14           # price protection: days after the purchase date
+  channel: web-form
+  form:
+    selector: "form#claim-form"
+    fields:
+      order_number: "{{ purchase.order_number }}"
+      full_name: "{{ buyer.full_name }}"
+      email: "{{ buyer.email }}"
+      paid_price: "{{ purchase.paid_price }}"
+      current_price: "{{ price.today }}"
+      confirm_purchase: true
+    submit: "button#submit_claim"
+  receipt:
+    selector: "#thanks"
+    reference_pattern: "SA-[0-9]{6}"
+dry_run: true               # sending is a separate, confirmed step

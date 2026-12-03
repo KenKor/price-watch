@@ -5,15 +5,15 @@
 ### new/ (0): untriaged intake
 
 
-### triaged/ (1): triaged, tracked as an issue
+### triaged/ (0): triaged, tracked as an issue
 
-- [watch-shop-a.md](triaged/watch-shop-a.md)
 
 ### research/ (0): spike in progress
 
 
-### designed/ (0): written, decisions open
+### designed/ (1): written, decisions open
 
+- [watch-shop-a-prd.md](designed/watch-shop-a-prd.md) `0/14`: The whole loop for shop A. `check` reads the price from shop A's JSON price API. A drop below target leads to one batched email alert. A price-protection drop inside a purchase's window leads to a claim draft. `bought` records purchases, a local `report` shows what needs attention, and `send alerts` / `send claim` are dry runs until confirmed, with claims submitted by Playwright. Nothing in `src/` is specific to shop A.
 
 ### reviewed/ (0): decisions closed, ready to slice into tickets
 

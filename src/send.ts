@@ -10,13 +10,11 @@ export interface SendOptions {
 
 export interface SendResult {
   mode: SendMode;
-  /** How many items left this machine. Always 0 until a channel exists. */
-  sent: number;
   message: string;
 }
 
 /** The mode a send runs in: a dry run unless confirmed. */
-export function sendMode(options: SendOptions): SendMode {
+function sendMode(options: SendOptions): SendMode {
   return options.confirm === true ? "confirmed" : "dry-run";
 }
 
@@ -26,13 +24,11 @@ export function guardedSend(options: SendOptions): SendResult {
   if (mode === "dry-run") {
     return {
       mode,
-      sent: 0,
       message: "Dry run: nothing was sent. A real send needs --confirm.",
     };
   }
   return {
     mode,
-    sent: 0,
     message: "No channel can send yet: nothing was sent.",
   };
 }

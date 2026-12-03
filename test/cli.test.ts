@@ -45,6 +45,12 @@ describe("due", () => {
     expect(out).toMatch(/nothing is due/);
   });
 
+  it("ignores a gone watch whose shop file has been removed", async () => {
+    const { code, out } = await run(["due"], [{ ...watch, shop: "shop-z", state: "gone" }]);
+    expect(code).toBe(0);
+    expect(out).toMatch(/nothing is due/);
+  });
+
   it("fails clearly on a watch for a shop without a shop file", async () => {
     const { code, out } = await run(["due"], [{ ...watch, shop: "shop-z" }]);
     expect(code).toBe(1);

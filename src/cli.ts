@@ -52,19 +52,21 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
 function due(env: CliEnv): number {
   const watchlist = loadWatchlist(env.watchlistPath);
   const shops = new Map<string, Shop>(loadShops(env.shopsDir).map((shop) => [shop.name, shop]));
-  for (const watch of watchlist.watches) {
+  // A gone watch is never checked, so its shop file may have been removed.
+  const checked = watchlist.watches.filter((watch) => watch.state !== "gone");
+  for (const watch of checked) {
     if (!shops.has(watch.shop)) {
       env.print(`${env.watchlistPath}: a watch names shop "${watch.shop}", which has no shop file in ${env.shopsDir}/`);
       return 1;
     }
   }
-  const due = dueWatches(watchlist.watches, (name) => checkEveryDays(shops.get(name)!), env.today);
-  if (due.length === 0) {
+  const dueNow = dueWatches(checked, (name) => checkEveryDays(shops.get(name)!), env.today);
+  if (dueNow.length === 0) {
     env.print(`${env.today}: nothing is due.`);
     return 0;
   }
-  env.print(`${env.today}: ${due.length} due for a price check:`);
-  for (const watch of due) {
+  env.print(`${env.today}: ${dueNow.length} due for a price check:`);
+  for (const watch of dueNow) {
     const last = watch.last_checked === undefined ? "never checked" : `last checked ${watch.last_checked}`;
     env.print(`  ${watch.shop}  ${watch.product}  target ${watch.target_price}  (${last})`);
   }

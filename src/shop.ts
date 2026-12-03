@@ -35,7 +35,7 @@ export interface Receipt {
   reference_pattern: string;
 }
 
-export interface Claim {
+export interface ClaimPolicy {
   /** Price protection: calendar days after the purchase date. */
   window_days: number;
   channel: ClaimChannel;
@@ -50,7 +50,7 @@ export interface Shop {
   price: Price;
   /** How often a watched product is checked, such as "1-day". */
   check_every: string;
-  claim: Claim;
+  claim: ClaimPolicy;
   dry_run?: boolean;
 }
 

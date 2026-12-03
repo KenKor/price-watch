@@ -1,0 +1,28 @@
+{
+  "name": "price-watch",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Watches product prices at shops and drafts price-protection claims.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "price-watch": "bin/price-watch.js"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "lint": "tsc --noEmit",
+    "site": "node sites/shop-a/main.ts"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "node-html-parser": "^9.0.4",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.4"
+  }
+}

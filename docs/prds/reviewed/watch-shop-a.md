@@ -11,7 +11,8 @@ submitted by Playwright. Nothing in `src/` is specific to shop A.
 **Status:** reviewed, 2026-12-03. Decisions 1 to 22 are settled: 6 and 13 to 16 by the user on
 2026-12-03 in the PRD review, the rest with the user in the grilling session. D-1 to D-4 were
 resolved with the user on 2026-12-03 (see [Decisions](#decisions)), and the user passed the
-review. No decision is open. Item 2a goes first; items 3 and 5 follow it. The behaviour the
+review. No decision is open. Item 2a's two prefactors and item 5 can start at once; items 3 and 4
+need only the first prefactor, the watchlist model. The behaviour the
 decisions settled is covered by the one test tier, vitest in `test/` (`npm test`), through tests
 already named in items 2a, 3, 5 and 10, so no new test item is needed. The D-3 selector
 `#product[data-sku="..."]` was not measured against `node-html-parser` during the walk; item 2a's
@@ -985,7 +986,9 @@ Walk sheet, as walked:
 
 ## Implementation plan
 
-Each item is one ticket. Each ticket starts with `PRD: watch-shop-a` and closes through its PR.
+Each item is one ticket, except two: 2a is three tickets (the watchlist model and `product_when`
+split out first, then `check`), and 2b shares `check`'s ticket, so `check` never records a drop
+without drafting the claim. Each ticket starts with `PRD: watch-shop-a` and closes through its PR.
 Every item names what it needs first. Agents write ticket bodies, PR bodies and commit messages
 that mention a send through files (`--body-file`, `git commit -F`; see
 [Who runs a send](#who-runs-a-send)). Item 2a is the first vertical slice: shop A's price from its
@@ -1021,12 +1024,12 @@ the claim drafts.
   every purchase with an open window, no claim in any state, and `toCents(p) < toCents(paid_price)`,
   on in-stock readings only. Cover the worked example's claim column, the window's last day and the
   day after, a price equal to the price paid, and a second drop after a claim exists.
-- [ ] **3. `bought`** ([#10](https://github.com/KenKor/price-watch/issues/10)) (decision 5; D-2; needs 2a). Parse and validate the arguments, including the
+- [ ] **3. `bought`** ([#10](https://github.com/KenKor/price-watch/issues/10)) (decision 5; D-2; needs 2a's watchlist model, #7). Parse and validate the arguments, including the
   optional `--target`. Refuse a duplicate order number. Create the watch with `--target`, else the
   price paid, and print which. Keep an existing watch's target and report a differing `--target` as
   not applied. Record the purchase for a `gone` watch and warn. Print the last claimable date. Tests
   cover each message, and that a purchase is recorded in every case.
-- [ ] **4. `report`** ([#11](https://github.com/KenKor/price-watch/issues/11)) (decisions 1, 3; needs 2a). Show the 3-day claims list (`REPORT_DAYS = 3`, today
+- [ ] **4. `report`** ([#11](https://github.com/KenKor/price-watch/issues/11)) (decisions 1, 3; needs 2a's watchlist model, #7). Show the 3-day claims list (`REPORT_DAYS = 3`, today
   included), stale watches with their last good check, and the unclaimed-purchase count. Tests cover
   the boundaries: claimable until today, today + 2 (both listed), and today + 3 (not listed).
   The `Window closed, not sent:` section is item 10.
@@ -1070,7 +1073,7 @@ the claim drafts.
   the 2026-12-05 report shows `shop-a A-MON27 order A-1000002, claimable until 2026-12-04` for a
   claim drafted 2026-12-02 on a purchase of 2026-11-20 (window 14 days), that it is still there the
   next day, and that it is gone once the state is `expired`.
-- [ ] **11. User docs** ([#18](https://github.com/KenKor/price-watch/issues/18)) (decision 1; `documenter`; needs 2a to 10). Document the commands, the env
+- [ ] **11. User docs** ([#18](https://github.com/KenKor/price-watch/issues/18)) (decision 1; `documenter`; needs 2a to 8 and 10, not 9). Document the commands, the env
   vars (names only), who runs a send and what a confirmed send needs (`--confirm` and a marker the human creates
   each time, D-4), and the dry-run and
   kill-switch behaviour in `README.md`.

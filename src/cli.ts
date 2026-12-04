@@ -123,12 +123,12 @@ async function sendClaim(command: SendCommand & { kind: "claim" }, env: CliEnv):
     return 1;
   }
   const list = loadWatchlist(env.watchlistPath);
-  const prepared = await prepareClaim(list, shop, command.orderNumber, env.today, env.fetch);
-  if (!prepared.ok) {
-    env.print(`${shop.name} order ${command.orderNumber}: ${prepared.reason}; nothing was sent.`);
+  const preparation = await prepareClaim(list, shop, command.orderNumber, env.today, env.fetch);
+  if (!preparation.ok) {
+    env.print(`${shop.name} order ${command.orderNumber}: ${preparation.reason}; nothing was sent.`);
     return 1;
   }
-  return runGuardedSend(command.confirm, [shop], env, formLines(shop, prepared.claim));
+  return runGuardedSend(command.confirm, [shop], env, formLines(shop, preparation.prepared));
 }
 
 /** The claim form as it would be filled, one field a line. */
@@ -143,14 +143,14 @@ function formLines(shop: Shop, prepared: PreparedClaim): string[] {
 
 /**
  * Runs a send for `shops` through the send guard, prints its decision, and returns the exit code.
- * `dryRun` is what a dry run shows of the send, printed before the guard's lines.
+ * `dryRunLines` is what a dry run shows of the send, printed before the guard's lines.
  */
-function runGuardedSend(confirm: boolean, shops: Shop[], env: CliEnv, dryRun: string[] = []): number {
+function runGuardedSend(confirm: boolean, shops: Shop[], env: CliEnv, dryRunLines: string[] = []): number {
   const result = guardedSend({ confirm, projectDir: env.projectDir, shops }, (cleared) => {
     // No channel can send yet (#13 alerts, #15 claims).
     env.print(`${cleared.map((shop) => shop.name).join(", ")}: no channel can send yet; nothing was sent.`);
   });
-  if (result.mode === "dry-run") for (const line of dryRun) env.print(line);
+  if (result.mode === "dry-run") for (const line of dryRunLines) env.print(line);
   for (const line of result.lines) env.print(line);
   return result.mode === "dry-run" ? 0 : 1;
 }

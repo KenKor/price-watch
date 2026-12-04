@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CliEnv, main } from "../src/cli.ts";
 import { CLAIM_STATES, type Watch, type Watchlist, loadWatchlist } from "../src/watchlist.ts";
-import { type Answer, PAGE, PRICE_329, answering, edit, pageAt, shopsDirWith } from "./helpers.ts";
+import { type Answer, PAGE, PRICE_329, PURCHASE, WATCH, answering, edit, pageAt, shopsDirWith } from "./helpers.ts";
 
 const PER_PRODUCT_URL: [string, string] = ["url: http://localhost:8080/", 'url: "http://localhost:8080/products/{{ product }}"'];
 const PRODUCT_WHEN = `  product_when: '#product[data-sku="{{ product }}"]'`;
@@ -41,8 +41,8 @@ function project(start: Partial<Watchlist>, shopsDir = "shops") {
   };
 }
 
-const watch: Watch = { shop: "shop-a", product: "A-MON27", target_price: 299, state: "watching", added: "2026-11-25" };
-const purchase = { shop: "shop-a", product: "A-MON27", date: "2026-11-25", paid_price: 329, order_number: "A-1000001" };
+const watch = WATCH;
+const purchase = PURCHASE;
 
 describe("check against the recorded page", () => {
   it("records the price and the date of a good check", async () => {

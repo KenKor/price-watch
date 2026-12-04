@@ -7,11 +7,18 @@ import { dirname, join } from "node:path";
 import type { Fetch } from "../src/check.ts";
 import { MARKER } from "../src/send.ts";
 import { loadShops, type Shop } from "../src/shop.ts";
+import type { Claim, Purchase, Watch } from "../src/watchlist.ts";
 
 /** A new, empty temporary directory. */
 export function tempDir(prefix = "pw-"): string {
   return mkdtempSync(join(tmpdir(), prefix));
 }
+
+// The PRD's worked example: a watch with target 299, and order A-1000001 bought 2026-11-25 at 329.00.
+// Shop A's window_days is 14, so it is claimable until 2026-12-09; check drafts its claim on 2026-12-02.
+export const WATCH: Watch = { shop: "shop-a", product: "A-MON27", target_price: 299, state: "watching", added: "2026-11-25" };
+export const PURCHASE: Purchase = { shop: "shop-a", product: "A-MON27", date: "2026-11-25", paid_price: 329, order_number: "A-1000001" };
+export const DRAFTED: Claim = { shop: "shop-a", order_number: "A-1000001", state: "drafted", drafted: "2026-12-02" };
 
 /** Creates the human's marker in `projectDir`, as the human would before a confirmed send. */
 export function writeMarker(projectDir: string): void {

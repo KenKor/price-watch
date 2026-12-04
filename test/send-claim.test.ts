@@ -9,8 +9,11 @@ import { MARKER } from "../src/send.ts";
 import type { Claim, Watchlist } from "../src/watchlist.ts";
 import {
   type Answer,
+  DRAFTED,
   PAGE,
   PRICE_329,
+  PURCHASE,
+  WATCH,
   answering,
   edit,
   hasMarker,
@@ -23,11 +26,8 @@ import {
 
 const BUYER = JSON.parse(readFileSync("test/fixtures/buyer.json", "utf8")) as { full_name: string; email: string };
 
-// The PRD's worked example: A-1000001 bought 2026-11-25 at 329.00, window_days 14, so claimable
-// until 2026-12-09; check drafted its claim on 2026-12-02.
-const watch = { shop: "shop-a", product: "A-MON27", target_price: 299, state: "watching", added: "2026-11-25" } as const;
-const purchase = { shop: "shop-a", product: "A-MON27", date: "2026-11-25", paid_price: 329, order_number: "A-1000001" };
-const drafted: Claim = { shop: "shop-a", order_number: "A-1000001", state: "drafted", drafted: "2026-12-02" };
+// Every case is on the PRD's worked example (test/helpers.ts): claimable until 2026-12-09, drafted 2026-12-02.
+const drafted = DRAFTED;
 
 interface SendOptions {
   claims?: Claim[];
@@ -40,7 +40,7 @@ interface SendOptions {
 async function sendClaim(today: string, answer: Answer, options: SendOptions = {}) {
   const dir = tempDir("pw-claim-");
   const watchlistPath = join(dir, "watchlist.json");
-  const start: Watchlist = { watches: [{ ...watch }], purchases: [purchase], claims: options.claims ?? [drafted] };
+  const start: Watchlist = { watches: [WATCH], purchases: [PURCHASE], claims: options.claims ?? [drafted] };
   writeFileSync(watchlistPath, `${JSON.stringify(start, null, 2)}\n`);
   const before = readFileSync(watchlistPath, "utf8");
   if (options.marker === true) writeMarker(dir);
@@ -180,6 +180,19 @@ describe("send claim: the form templates", () => {
     expect(code).toBe(1);
     expect(out).toMatch(/has an unknown template \{\{ constructor \}\}; nothing was sent\.$/);
   });
+
+  it.each([['"{{ buyer.email"'], ['"buyer.email }}"'], ['"{{ {{ buyer.email }} }}"']])(
+    "refuses a malformed template, %s, rather than fill it in as text",
+    async (broken) => {
+      const shopsDir = shopsDirWith(['email: "{{ buyer.email }}"', `email: ${broken}`]);
+      const { code, out } = await sendClaim("2026-12-05", pageAt("€ 309.00"), { shopsDir });
+      expect(code).toBe(1);
+      expect(out).toBe(
+        `shop-a order A-1000001: claim.form.fields.email in ${join(shopsDir, "shop-a.yaml")} ` +
+          "has a malformed template; nothing was sent.",
+      );
+    },
+  );
 
   it("fills a template inside other text, and leaves text without a template as it is", async () => {
     const shopsDir = shopsDirWith(

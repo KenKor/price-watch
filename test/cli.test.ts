@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Fetch } from "../src/check.ts";
 import { type CliEnv, main } from "../src/cli.ts";
-import { answering, hasMarker, noFetch, pageAt, shopsDirWithKillSwitchOff, tempDir, writeMarker } from "./helpers.ts";
+import { DRAFTED, PURCHASE, answering, hasMarker, noFetch, pageAt, shopsDirWithKillSwitchOff, tempDir, writeMarker } from "./helpers.ts";
 
 interface RunOptions {
   /** Create the human's marker in the temporary project directory first. */
@@ -130,8 +130,8 @@ describe("send claim", () => {
   const claimable = {
     list: {
       watches: [watch],
-      purchases: [{ shop: "shop-a", product: "A-MON27", date: "2026-11-25", paid_price: 329, order_number: "A-1000001" }],
-      claims: [{ shop: "shop-a", order_number: "A-1000001", state: "drafted", drafted: "2026-12-02" }],
+      purchases: [PURCHASE],
+      claims: [DRAFTED],
     },
     fetch: answering(pageAt("€ 309.00")),
   };

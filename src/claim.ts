@@ -26,7 +26,7 @@ export interface PreparedClaim {
   fields: FilledField[];
 }
 
-export type Preparation = { ok: true; claim: PreparedClaim } | { ok: false; reason: string };
+export type Preparation = { ok: true; prepared: PreparedClaim } | { ok: false; reason: string };
 
 /** A form template, such as `{{ purchase.order_number }}`; the group is the name inside it. */
 const TEMPLATE = /\{\{\s*([^{}]*?)\s*\}\}/g;
@@ -80,13 +80,16 @@ export async function prepareClaim(
       fields.push([name, value]);
       continue;
     }
+    const where = `claim.form.fields.${name} in ${shopFile(shop)}`;
+    // A stray {{ or }} is a template the shop file got wrong; filled in as text, it would reach the form.
+    if (/\{\{|\}\}/.test(value.replace(TEMPLATE, ""))) return { ok: false, reason: `${where} has a malformed template` };
     const unknown = [...value.matchAll(TEMPLATE)].find((match) => !values.has(match[1]!));
     if (unknown !== undefined) {
-      return { ok: false, reason: `claim.form.fields.${name} in ${shopFile(shop)} has an unknown template ${unknown[0]}` };
+      return { ok: false, reason: `${where} has an unknown template ${unknown[0]}` };
     }
     fields.push([name, value.replace(TEMPLATE, (_, inside: string) => values.get(inside)!)]);
   }
-  return { ok: true, claim: { claim, purchase, url: productUrl(shop, purchase.product), fields } };
+  return { ok: true, prepared: { claim, purchase, url: productUrl(shop, purchase.product), fields } };
 }
 
 /** Why a claim that is not `drafted` is refused: its state and its date, such as `already sent on 2026-12-05`. */

@@ -17,6 +17,7 @@ import {
   answering,
   edit,
   hasMarker,
+  noSmtp,
   pageAt,
   shopsDirWith,
   shopsDirWithKillSwitchOff,
@@ -53,6 +54,8 @@ async function sendClaim(today: string, answer: Answer, options: SendOptions = {
     today,
     print: (line) => lines.push(line),
     fetch: answering(answer, requests),
+    vars: {},
+    smtp: noSmtp,
   };
   const argv = ["send", "claim", "shop-a", "A-1000001", ...(options.confirm === true ? ["--confirm"] : [])];
   const code = await main(argv, env);

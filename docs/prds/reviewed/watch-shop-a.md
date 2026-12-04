@@ -247,8 +247,9 @@ Sends against this example, run by the human. A confirmed send also needs the ma
 without it: `no confirmation marker: create .price-watch/confirmed to approve this one send`.
 
 - On 12-03, `send alerts` prints the email; the watch stays `dropped`. `send alerts --confirm` prints
-  `shop-a: dry_run is true in shops/shop-a.yaml; nothing was sent.`, and the watch stays `dropped`,
-  because shop A's file has `dry_run: true`. Only after plan item 9 flips it to `false` would the
+  `shop-a: dry_run is true in shops/shop-a.yaml; nothing was sent.`, then `Not sent (dry run), still
+  dropped:` and the watch's line, and the watch stays `dropped`, because shop A's file has
+  `dry_run: true`. Only after plan item 9 flips it to `false` would the
   confirmed send email the watch and make it `alerted`.
 - On 12-05, `send claim shop-a A-1000001` checks again (309.00 < 329.00) and prints the form with
   `current_price` `"309.00"` and the buyer placeholders. With `--confirm` it is still a dry run while
@@ -468,6 +469,27 @@ the `nodemailer` dependency. One email lists every `dropped` watch with its shop
 target, and those watches then become `alerted`. A dry run prints the same email. The SMTP variable
 names are not decided here: plan item 6 fixes them and records them in this PRD. *Motivation:* one
 message per run, not one per product. Settings in env vars keep credentials out of the repo.
+
+*Fixed by plan item 6 (#13, 2026-12-04):* the variables a confirmed `send alerts` reads, at send time
+only (`src/alerts.ts`, `ALERT_VARS`):
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `PRICE_WATCH_SMTP_HOST` | yes | The SMTP server. |
+| `PRICE_WATCH_SMTP_PORT` | no, default `587` | `465` means TLS from the start; any other port uses STARTTLS. |
+| `PRICE_WATCH_SMTP_USER` | with `_PASS` | The SMTP login. When it is set, the connection must be TLS before the login is sent. |
+| `PRICE_WATCH_SMTP_PASS` | with `_USER` | The SMTP password. |
+| `PRICE_WATCH_ALERT_FROM` | no, default the recipient | The sender address. |
+| `PRICE_WATCH_ALERT_TO` | yes | The recipient. Output shows it as `$PRICE_WATCH_ALERT_TO`, never the address. |
+
+`PRICE_WATCH_ALERT_TO` and `PRICE_WATCH_ALERT_FROM` each take one bare address (`name@example.org`),
+with no display name and no list, so redaction knows every address an error can echo. A missing or
+invalid variable refuses before the marker is used up, and so does a `dropped` watch without
+`last_price` (a hand edit). A dry run, and a confirmed send that the kill switch holds back entirely,
+read none of them. An error from the transport is printed with the login, the password (plain and
+base64, as SMTP AUTH sends them) and both addresses (in any capitals) replaced by their variable
+names. The transport gives up on a stalled server after 30 seconds to connect or greet, or 60
+seconds idle.
 
 ### 11. Claims sent by Playwright (decided)
 This adds the `playwright` dependency, plus a browser download (`npx playwright install chromium`).
@@ -1055,12 +1077,17 @@ the claim drafts.
   with a temporary project directory. Each confirmed path still says that nothing was sent
   until items 6 and 8 land.
   - Assertion changes in `test/cli.test.ts`: the three `send` cases.
-- [ ] **6. The alert email** ([#13](https://github.com/KenKor/price-watch/issues/13)) (decisions 10, 21; needs 2a and 5; end to end after 2a). Add the
+- [x] **6. The alert email** ([#13](https://github.com/KenKor/price-watch/issues/13)) (decisions 10, 21; needs 2a and 5; end to end after 2a). Add the
   `nodemailer` dependency behind an injected transport, fix the SMTP env var names and record them in
   decision 10. A dry run prints the email with the recipient as `$PRICE_WATCH_ALERT_TO`. A confirmed
   send leaves out shops with `dry_run: true`, and `dropped` becomes `alerted` only after the
   transport accepts the message. Each line's price is the watch's `last_price` (the `dropped`
   invariant in [Check](#check-decisions-2-6-7-8-14)).
+  - Assertion changes in `test/cli.test.ts` (named by #13's implementation, 2026-12-04, not in the
+    reviewed plan; the user approves them with the PR): "deletes the marker on a confirmed send"
+    now expects the email sent and exit 0 (item 5's placeholder said nothing was sent until this
+    item); "holds a confirmed send back for a shop with dry_run: true" now expects the held watches
+    listed after the kill-switch line (#13: "listed as dry run").
 - [x] **7. `send claim`, up to the dry run** ([#14](https://github.com/KenKor/price-watch/issues/14)) (decisions 12, 17, 18, 21; D-3; needs 2a and 5; end to
   end after 2b). Find the claim, refuse a closed window or a non-drafted claim, check again with item
   2a's page reading (a `product_when` mismatch refuses with `page is not for <product>`), refuse when

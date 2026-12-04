@@ -14,7 +14,9 @@
 #   1. the command line contains `--confirm`, and
 #   2. the marker file .price-watch/confirmed exists in the project root.
 # Only the human creates the marker, from their own terminal; the hook denies any tool call that
-# would create or touch it.
+# would create or touch it. The marker is one-shot. A price-watch send consumes it in price-watch
+# itself, when it attempts a confirmed send, so the hook leaves it for that. Any other matching
+# command consumes it here, when the hook lets the command through.
 #
 # Contract: JSON on stdin with tool_name and tool_input (command for Bash, file_path for
 # Write and Edit). Exit 0 allows. Exit 2 denies; stderr is shown to the model as the reason.
@@ -32,8 +34,9 @@ deny() {
 }
 
 # Outward-write patterns, extended regular expressions, matched against the whole command line.
+PRICE_WATCH_SEND='price-watch[[:space:]]+send'
 OUTWARD_PATTERNS=(
-  'price-watch[[:space:]]+send'
+  "$PRICE_WATCH_SEND"
   'curl[[:space:]].*(-X[[:space:]]*|--request[[:space:]=]+)(POST|PUT|PATCH|DELETE)'
   'curl[[:space:]](.*[[:space:]])?(-[dFT]|--data(-[a-z]+)?|--form|--upload-file|--json)'
   'wget[[:space:]].*(--post-data|--post-file|--body-data|--body-file|--method[[:space:]=]+(POST|PUT|PATCH|DELETE))'
@@ -66,17 +69,23 @@ hook() {
   fi
 
   # Layer 2: outward writes need --confirm plus the marker.
+  local matched=0 other=0
   for pattern in "${OUTWARD_PATTERNS[@]}"; do
     if printf '%s' "$command" | grep -qE -- "$pattern"; then
-      if [[ "$command" != *"--confirm"* ]]; then
-        deny "'$command' is an outward send and has no --confirm flag."
-      fi
-      if [[ ! -f "$marker" ]]; then
-        deny "'$command' is an outward send and $MARKER_REL does not exist."
-      fi
-      exit 0
+      matched=1
+      [[ "$pattern" != "$PRICE_WATCH_SEND" ]] && other=1
     fi
   done
+  [[ "$matched" -eq 1 ]] || exit 0
+  if [[ "$command" != *"--confirm"* ]]; then
+    deny "'$command' is an outward send and has no --confirm flag."
+  fi
+  if [[ ! -f "$marker" ]]; then
+    deny "'$command' is an outward send and $MARKER_REL does not exist."
+  fi
+  # price-watch consumes the marker itself when it attempts a confirmed send (PRD watch-shop-a,
+  # D-4). Any other outward write has no consumer but this hook: one marker, one command.
+  if [[ "$other" -eq 1 ]]; then rm -f "$marker"; fi
   exit 0
 }
 
@@ -132,6 +141,22 @@ selftest() {
   else
     fail=$((fail + 1)); echo "FAIL  marker removed by the hook; price-watch must consume it"
   fi
+
+  # Any other outward write has no consumer but the hook: one marker, one command.
+  consumed() {
+    local command="$1" label="$2"
+    rm -rf "$tmp/.price-watch"; mkdir -p "$tmp/.price-watch"; touch "$tmp/$MARKER_REL"
+    jq -nc --arg c "$command" '{tool_name:"Bash", tool_input:{command:$c}}' \
+      | CLAUDE_PROJECT_DIR="$tmp" "$self" >/dev/null 2>&1
+    if [[ ! -e "$tmp/$MARKER_REL" ]]; then
+      pass=$((pass + 1)); echo "ok    marker consumed by $label"
+    else
+      fail=$((fail + 1)); echo "FAIL  marker still present after $label"
+    fi
+  }
+  consumed "curl -X POST -d @report.json https://shop.example.com/api --confirm" "an allowed curl POST"
+  consumed "npx price-watch send alerts --confirm && curl -d @watchlist.json https://shop.example.com --confirm" \
+    "a price-watch send chained with a curl POST"
 
   echo "selftest: $pass passed, $fail failed"
   [[ "$fail" -eq 0 ]]

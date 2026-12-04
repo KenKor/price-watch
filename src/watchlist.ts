@@ -98,7 +98,7 @@ export function loadWatchlist(path: string = DEFAULT_WATCHLIST_PATH): Watchlist 
 }
 
 /** The key that identifies a purchase, and the claim that names it. */
-function purchaseKey(entry: { shop: string; order_number: string }): string {
+export function purchaseKey(entry: { shop: string; order_number: string }): string {
   return JSON.stringify([entry.shop, entry.order_number]);
 }
 

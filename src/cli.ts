@@ -1,4 +1,5 @@
-// The price-watch command line: `due`, `check`, `send alerts`, `send claim`.
+// The price-watch command line: `due`, `check`, `report`, `send alerts`, `send claim`.
+import { reportLines } from "./report.ts";
 import { guardedSend } from "./send.ts";
 import { DEFAULT_SHOPS_DIR, type Shop, ShopError, checkEveryDays, loadShops } from "./shop.ts";
 import { DEFAULT_WATCHLIST_PATH, WatchlistError, dueWatches, loadWatchlist } from "./watchlist.ts";
@@ -14,7 +15,7 @@ export interface CliEnv {
   print: (line: string) => void;
 }
 
-const USAGE = "usage: price-watch <due | check | send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>";
+const USAGE = "usage: price-watch <due | check | report | send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>";
 
 const SEND_USAGE = [
   "usage: price-watch send alerts [--confirm]",
@@ -56,6 +57,8 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
       case "check":
         env.print("check is not implemented yet.");
         return 1;
+      case "report":
+        return report(env);
       case "send": {
         const send = parseSend(args);
         if (send.kind === "refused") {
@@ -144,6 +147,21 @@ function due(env: CliEnv): number {
     const last = watch.last_checked === undefined ? "never checked" : `last checked ${watch.last_checked}`;
     env.print(`  ${watch.shop}  ${watch.product}  target ${watch.target_price}  (${last})`);
   }
+  return 0;
+}
+
+/** Prints the report. Reads the watchlist and the shop files; writes nothing, sends nothing. */
+function report(env: CliEnv): number {
+  const watchlist = loadWatchlist(env.watchlistPath);
+  const shops = shopsByName(env);
+  // Every purchase's window comes from its shop file.
+  for (const purchase of watchlist.purchases) {
+    if (!shops.has(purchase.shop)) {
+      env.print(`${env.watchlistPath}: a purchase names shop "${purchase.shop}", which has no shop file in ${env.shopsDir}/`);
+      return 1;
+    }
+  }
+  for (const line of reportLines(watchlist, (name) => shops.get(name)!, env.today)) env.print(line);
   return 0;
 }
 

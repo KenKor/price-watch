@@ -1076,7 +1076,7 @@ the claim drafts.
   `dry_run: false` against the demo only.
 - [ ] **9. Flip shop A to `dry_run: false`** ([#16](https://github.com/KenKor/price-watch/issues/16)) (decision 21; human only, separately approved; needs 6
   and 8 tried by the human against the demo). This turns on both alerts and claims for shop A.
-- [ ] **10. Drafted claims past their window** ([#17](https://github.com/KenKor/price-watch/issues/17)) (D-1; needs 4). Add the report section `Window
+- [x] **10. Drafted claims past their window** ([#17](https://github.com/KenKor/price-watch/issues/17)) (D-1; needs 4). Add the report section `Window
   closed, not sent:`, listing every `drafted` claim with `today > lastClaimable` and its last
   claimable date, on every run until a state is set by hand. Nothing writes. The test asserts that
   the 2026-12-05 report shows `shop-a A-MON27 order A-1000002, claimable until 2026-12-04` for a

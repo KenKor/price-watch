@@ -9,7 +9,7 @@ price:
   source: product-page
   url: http://localhost:8080/
   selector: "#price"
-  product_when: '#item[data-sku="{{ product }}"]'
+  product_when: '#product[data-sku="{{ product }}"]'
 check_every: 1-day
 claim:
   window_days: 30
@@ -23,6 +23,11 @@ claim:
     selector: "#thanks"
     reference_pattern: "SX-[0-9]{4}"
 `;
+
+/** VALID for a shop with a page per product: `{{ product }}` in `url` and no product_when. */
+function perProductShopText(url: string): string {
+  return VALID.replace(/^  product_when: .*\n/m, "").replace("url: http://localhost:8080/", `url: ${url}`);
+}
 
 describe("shop files", () => {
   it("loads every shop file in shops/", () => {
@@ -49,22 +54,19 @@ describe("shop files", () => {
   });
 
   it("rejects a shop file that does not say how to recognise the product's page", () => {
-    const text = VALID.replace(/^  product_when: .*\n/m, "");
+    const text = perProductShopText("http://localhost:8080/");
     expect(() => parseShop("shop-x.yaml", text)).toThrow(
-      /shop-x.yaml: .*\{\{ product \}\} in price.url.*price.product_when/,
+      /shop-x.yaml: price.url must contain \{\{ product \}\}, or price.product_when must be set/,
     );
   });
 
   it("rejects a product_when that does not name the product", () => {
-    const text = VALID.replace(`'#item[data-sku="{{ product }}"]'`, `"#item"`);
+    const text = VALID.replace(`'#product[data-sku="{{ product }}"]'`, `"#product"`);
     expect(() => parseShop("shop-x.yaml", text)).toThrow(/shop-x.yaml: price.product_when must contain \{\{ product \}\}/);
   });
 
   it("accepts {{ product }} in price.url instead of product_when", () => {
-    const text = VALID.replace(/^  product_when: .*\n/m, "").replace(
-      "url: http://localhost:8080/",
-      "url: http://localhost:8080/p/{{ product }}",
-    );
+    const text = perProductShopText("http://localhost:8080/p/{{ product }}");
     expect(parseShop("shop-x.yaml", text).price.url).toBe("http://localhost:8080/p/{{ product }}");
   });
 
@@ -75,18 +77,15 @@ describe("shop files", () => {
 });
 
 describe("the watched product in a shop file", () => {
-  const perProduct = parseShop(
-    "shop-y.yaml",
-    VALID.replace(/^  product_when: .*\n/m, "").replace("url: http://localhost:8080/", "url: http://localhost:8080/p/{{ product }}?ref=pw"),
-  );
-  const fixed = parseShop("shop-x.yaml", VALID);
+  const perProduct = parseShop("shop-y.yaml", perProductShopText("http://localhost:8080/p/{{ product }}?ref=pw"));
+  const sharedPage = parseShop("shop-x.yaml", VALID);
 
   it("fills {{ product }} into price.url", () => {
     expect(productUrl(perProduct, "A-MON27")).toBe("http://localhost:8080/p/A-MON27?ref=pw");
   });
 
   it("keeps a price.url without {{ product }} as it is", () => {
-    expect(productUrl(fixed, "A-MON27")).toBe("http://localhost:8080/");
+    expect(productUrl(sharedPage, "A-MON27")).toBe("http://localhost:8080/");
   });
 
   it("escapes the product in price.url so it stays one path segment", () => {
@@ -94,7 +93,7 @@ describe("the watched product in a shop file", () => {
   });
 
   it("fills {{ product }} into product_when", () => {
-    expect(productSelector(fixed, "A-MON27")).toBe('#item[data-sku="A-MON27"]');
+    expect(productSelector(sharedPage, "A-MON27")).toBe('#product[data-sku="A-MON27"]');
   });
 
   it("has no product selector when the shop file has no product_when", () => {
@@ -102,7 +101,7 @@ describe("the watched product in a shop file", () => {
   });
 
   it.each(['A-MON27"], body, [x="', "A-MON27\\"])("refuses the product %s", (product) => {
-    expect(() => productSelector(fixed, product)).toThrow(/a product cannot contain " or \\/);
+    expect(() => productSelector(sharedPage, product)).toThrow(/a product cannot contain " or \\/);
     expect(() => productUrl(perProduct, product)).toThrow(/a product cannot contain " or \\/);
   });
 });

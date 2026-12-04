@@ -107,8 +107,8 @@ export function parseShop(file: string, text: string): Shop {
   }
   if (!hasProductPlaceholder(price.url as string) && price.product_when === undefined) {
     fail(
-      "cannot tell whose page price.url is: put {{ product }} in price.url, or add price.product_when, " +
-        "a selector that matches only the product's page",
+      "price.url must contain {{ product }}, or price.product_when must be set to a selector that " +
+        "matches only the product's page; otherwise nothing tells whose page price.url is",
     );
   }
 

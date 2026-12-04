@@ -12,8 +12,16 @@ import {
   toCents,
 } from "../src/watchlist.ts";
 
+// A made-up buyer: no real personal data in tests (docs/agents/review-checks.md).
+const buyer = JSON.parse(readFileSync("test/fixtures/buyer.json", "utf8")) as { full_name: string; email: string };
+
+/** A watchlist path in a fresh temporary directory, with no file there yet. */
+function tempPath(): string {
+  return join(mkdtempSync(join(tmpdir(), "pw-")), "watchlist.json");
+}
+
 function file(content: unknown): string {
-  const path = join(mkdtempSync(join(tmpdir(), "pw-")), "watchlist.json");
+  const path = tempPath();
   writeFileSync(path, typeof content === "string" ? content : JSON.stringify(content));
   return path;
 }
@@ -24,7 +32,7 @@ const claim = { shop: "shop-a", order_number: "A-1000001", state: "drafted", dra
 
 describe("watchlist", () => {
   it("is empty when the file does not exist", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "pw-")), "watchlist.json");
+    const path = tempPath();
     expect(loadWatchlist(path)).toEqual({ watches: [], purchases: [], claims: [] });
   });
 
@@ -56,6 +64,12 @@ describe("watchlist", () => {
     };
     expect(() => loadWatchlist(file({ watches: [], claims: [old] }))).toThrow(
       /claims\[0\] embeds its purchase.*purchases list.*\{ "shop", "order_number", "state" \}/,
+    );
+  });
+
+  it("rejects a claim that carries a product, since its purchase has it", () => {
+    expect(() => loadWatchlist(file({ purchases: [purchase], claims: [{ ...claim, product: "A-MON27" }] }))).toThrow(
+      /claims\[0\] carries product, which belongs on its purchase.*\{ "shop", "order_number", "state" \}/,
     );
   });
 
@@ -92,7 +106,7 @@ describe("watchlist", () => {
   });
 
   it("loads what it saved", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "pw-")), "watchlist.json");
+    const path = tempPath();
     const checked = { ...watch, state: "dropped", last_checked: "2026-12-02", last_price: 289 };
     const sent = { ...claim, state: "sent", sent: "2026-12-03", reference: "SA-123456" };
     const list = { watches: [checked], purchases: [purchase], claims: [sent] } as Watchlist;
@@ -101,8 +115,7 @@ describe("watchlist", () => {
   });
 
   it("writes only the watchlist's own fields, so no buyer's name or email reaches the file", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "pw-")), "watchlist.json");
-    const buyer = { full_name: "Test Buyer", email: "buyer@example.invalid" };
+    const path = tempPath();
     const list = {
       watches: [{ ...watch, ...buyer }],
       purchases: [{ ...purchase, ...buyer }],
@@ -111,7 +124,7 @@ describe("watchlist", () => {
     } as Watchlist;
     saveWatchlist(list, path);
     const written = readFileSync(path, "utf8");
-    expect(written).not.toMatch(/Test Buyer|example\.invalid|full_name|email/);
+    for (const text of [buyer.full_name, buyer.email, "full_name", "email"]) expect(written).not.toContain(text);
     expect(loadWatchlist(path)).toEqual({ watches: [watch], purchases: [purchase], claims: [claim] });
   });
 

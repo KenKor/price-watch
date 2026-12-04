@@ -30,16 +30,22 @@ export interface Watch {
   last_price?: number;
 }
 
+/** Something the person bought; it exists whether or not a claim ever follows. */
 export interface Purchase {
+  /** The shop file's name, such as "shop-a". */
   shop: string;
+  /** The product as the shop names it, such as its SKU. */
   product: string;
   date: CalendarDate;
+  /** The price paid, in the shop's currency. */
   paid_price: number;
+  /** The shop's order number; with `shop`, it identifies the purchase. */
   order_number: string;
 }
 
 /** A claim names its purchase by `(shop, order_number)`; the purchase has the product and price. */
 export interface Claim {
+  /** With `order_number`, names the purchase this claim is for. */
   shop: string;
   order_number: string;
   state: ClaimState;
@@ -176,11 +182,12 @@ function checkPurchase(entry: unknown, at: string, fail: Fail) {
 
 function checkClaim(entry: unknown, at: string, fail: Fail) {
   if (!isRecord(entry)) return fail(`${at} must be an object`);
-  if (entry.purchase !== undefined || entry.product !== undefined) {
-    fail(
-      `${at} embeds its purchase, which is the old shape: move the purchase to the purchases list ` +
-        `and write the claim as { "shop", "order_number", "state" } naming it`,
-    );
+  const newShape = `write the claim as { "shop", "order_number", "state" } naming its purchase`;
+  if (entry.purchase !== undefined) {
+    fail(`${at} embeds its purchase, which is the old shape: move the purchase to the purchases list and ${newShape}`);
+  }
+  for (const key of ["product", "paid_price", "date"]) {
+    if (entry[key] !== undefined) fail(`${at} carries ${key}, which belongs on its purchase: ${newShape}`);
   }
   checkString(entry, "shop", at, fail);
   checkString(entry, "order_number", at, fail);

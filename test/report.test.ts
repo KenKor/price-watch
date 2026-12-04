@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CliEnv, main } from "../src/cli.ts";
-import { noFetch, noSmtp, tempDir } from "./helpers.ts";
+import { noDriver, noFetch, noSmtp, tempDir } from "./helpers.ts";
 
 /** Runs `report` on `today` against a hand-written watchlist and shop A's real shop file. */
 async function report(today: string, watchlist: object) {
@@ -10,7 +10,7 @@ async function report(today: string, watchlist: object) {
   const watchlistPath = join(projectDir, "watchlist.json");
   writeFileSync(watchlistPath, JSON.stringify(watchlist));
   const lines: string[] = [];
-  const env: CliEnv = { watchlistPath, shopsDir: "shops", projectDir, today, print: (line) => lines.push(line), fetch: noFetch, vars: {}, smtp: noSmtp };
+  const env: CliEnv = { watchlistPath, shopsDir: "shops", projectDir, today, print: (line) => lines.push(line), fetch: noFetch, vars: {}, smtp: noSmtp, formDriver: noDriver };
   const code = await main(["report"], env);
   return { code, lines, watchlistPath };
 }
@@ -179,7 +179,7 @@ describe("report", () => {
     const lines: string[] = [];
     const env: CliEnv = {
       watchlistPath: "unused.json", shopsDir: "shops", projectDir: tempDir(), today: "2026-12-07",
-      print: (line) => lines.push(line), fetch: noFetch, vars: {}, smtp: noSmtp,
+      print: (line) => lines.push(line), fetch: noFetch, vars: {}, smtp: noSmtp, formDriver: noDriver,
     };
     expect(await main(["frobnicate"], env)).toBe(2);
     expect(lines.join("\n")).toMatch(/usage: price-watch <.*\breport\b.*>/);

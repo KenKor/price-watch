@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CliEnv, main } from "../src/cli.ts";
 import { CLAIM_STATES, type Watch, type Watchlist, loadWatchlist } from "../src/watchlist.ts";
-import { type Answer, PAGE, PRICE_329, PURCHASE, WATCH, answering, edit, noSmtp, pageAt, shopsDirWith } from "./helpers.ts";
+import { type Answer, PAGE, PRICE_329, PURCHASE, WATCH, answering, edit, noDriver, noSmtp, pageAt, shopsDirWith } from "./helpers.ts";
 
 const PER_PRODUCT_URL: [string, string] = ["url: http://localhost:8080/", 'url: "http://localhost:8080/products/{{ product }}"'];
 const PRODUCT_WHEN = `  product_when: '#product[data-sku="{{ product }}"]'`;
@@ -36,6 +36,7 @@ function project(start: Partial<Watchlist>, shopsDir = "shops") {
         fetch: answering(answer, requests),
         vars: {},
         smtp: noSmtp,
+        formDriver: noDriver,
       };
       const code = await main(["check"], env);
       return { code, out: lines.join("\n") };

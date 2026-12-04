@@ -1,14 +1,16 @@
 // Setup shared by the CLI tests: a temporary project directory, the human's marker, shop A with its
 // kill switch off or otherwise edited (and a shop B beside it), the recorded page of shop A and
-// variants of it, fetches that serve them or read no page, the made-up SMTP settings, and fake SMTP
-// transports.
+// variants of it, fetches that serve them or read no page, the made-up SMTP settings and buyer, fake
+// SMTP transports, and fake form drivers.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Fetch } from "../src/check.ts";
+import type { Buyer, FilledField } from "../src/claim.ts";
 import type { AlertMessage, Smtp, SmtpOptions } from "../src/alerts.ts";
 import { MARKER } from "../src/send.ts";
 import { loadShops, type Shop } from "../src/shop.ts";
+import type { FormDriver } from "../src/submit.ts";
 import type { Claim, Purchase, Watch } from "../src/watchlist.ts";
 
 /** A new, empty temporary directory. */
@@ -46,7 +48,13 @@ export function shopsDirWithKillSwitchOff(): string {
 export const noFetch: Fetch = () => Promise.reject(new Error("this command reads no product page"));
 
 /** The made-up buyer from test/fixtures/buyer.json, the only buyer tests use. */
-export const BUYER = JSON.parse(readFileSync(join("test", "fixtures", "buyer.json"), "utf8")) as { full_name: string; email: string };
+export const BUYER = JSON.parse(readFileSync(join("test", "fixtures", "buyer.json"), "utf8")) as Buyer;
+
+/** The environment variables a confirmed claim send reads the made-up buyer from. */
+export const BUYER_VARS: Record<string, string> = {
+  PRICE_WATCH_BUYER_NAME: BUYER.full_name,
+  PRICE_WATCH_BUYER_EMAIL: BUYER.email,
+};
 
 /**
  * Made-up SMTP settings, with the made-up buyer as the recipient. The server uses the reserved
@@ -106,6 +114,86 @@ export function shopsDirWithShopB(): string {
     .replace(/^dry_run: true/m, "dry_run: false");
   writeFileSync(join(dir, "shop-b.yaml"), shopB);
   return dir;
+}
+
+/** The form driver for a command that submits nothing: fails if called, so no test opens a browser. */
+export const noDriver = (): FormDriver => {
+  throw new Error("this command submits no form");
+};
+
+/** The element at a shop's receipt selector: its text, and whether a person could see it. */
+export interface ReceiptElement {
+  text: string;
+  visible: boolean;
+}
+
+// Shop A's receipt as the recorded page holds it before a submit: hidden, with a placeholder reference
+// that matches the shop file's pattern (test/fixtures/shop-a-page.html, #thanks).
+const RECEIPT_TEXT = "Thank you. Your claim reference is SA-000000. We will reply to the email address on the order within 5 working days.";
+export const HIDDEN_RECEIPT: ReceiptElement = { text: RECEIPT_TEXT, visible: false };
+
+/** Shop A's receipt as its submit handler shows it, with `reference` in it. */
+export function shownReceipt(reference: string): ReceiptElement {
+  return { text: edit(RECEIPT_TEXT, "SA-000000", reference), visible: true };
+}
+
+/** How a fake form driver's page behaves. */
+export interface FakePage {
+  /** The receipt element before the click; shop A's hidden receipt when left out. */
+  receipt?: ReceiptElement;
+  /** The receipt element once the submit button is clicked; unchanged when left out. */
+  afterClick?: ReceiptElement;
+  /** A step that throws, as a browser step does when it cannot be done. */
+  failAt?: "open" | "fill" | "click" | "visibleText";
+  /** The message the failing step throws; "<step> failed" when left out. */
+  error?: string;
+  /** Called while the receipt is being waited for: what the human would see if they stopped there. */
+  whileWaiting?: () => void;
+}
+
+/**
+ * A form driver over a fake page: no browser, no network. It records each step it was asked for,
+ * the fields it filled, and how many drivers were made.
+ */
+export function fakeDriver(page: FakePage = {}) {
+  const steps: string[] = [];
+  const filled: FilledField[] = [];
+  let made = 0;
+  let receipt = page.receipt ?? HIDDEN_RECEIPT;
+  const step = (name: NonNullable<FakePage["failAt"]>, detail: string) => {
+    steps.push(`${name} ${detail}`);
+    if (page.failAt === name) throw new Error(page.error ?? `${name} failed`);
+  };
+  const driver: FormDriver = {
+    async open(url) {
+      step("open", url);
+    },
+    async fill(formSelector, fields) {
+      step("fill", formSelector);
+      filled.push(...fields);
+    },
+    async click(selector) {
+      step("click", selector);
+      receipt = page.afterClick ?? receipt;
+    },
+    async visibleText(selector) {
+      step("visibleText", selector);
+      page.whileWaiting?.();
+      return receipt.visible ? receipt.text : undefined;
+    },
+    async close() {
+      steps.push("close");
+    },
+  };
+  return {
+    factory: (): FormDriver => {
+      made++;
+      return driver;
+    },
+    steps,
+    filled,
+    made: () => made,
+  };
 }
 
 /** Shop A's recorded product page. It is untrusted content, hidden notice block included. */

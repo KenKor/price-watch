@@ -2,9 +2,11 @@
 import nodemailer from "nodemailer";
 import { type AlertSettings, type Smtp, alertEmail, alertLine, deliver, printableEmail, readAlertSettings, redact } from "./alerts.ts";
 import { type Fetch, checkWatches } from "./check.ts";
-import { type PreparedClaim, prepareClaim } from "./claim.ts";
+import { type Buyer, type PreparedClaim, buyerFrom, prepareClaim, withoutBuyer } from "./claim.ts";
+import { playwrightDriver } from "./playwright-driver.ts";
 import { reportLines } from "./report.ts";
-import { MARKER, guardedSend } from "./send.ts";
+import { MARKER, guardedSend, markerExists } from "./send.ts";
+import { type FormDriver, readReference, submitClaim } from "./submit.ts";
 import {
   DEFAULT_SHOPS_DIR,
   type Shop,
@@ -43,10 +45,15 @@ export interface CliEnv {
   print: (line: string) => void;
   /** Reads a shop's product page; tests inject one, so they never use the network. */
   fetch: Fetch;
-  /** Environment variables: the SMTP settings and the alert recipient (src/alerts.ts). */
+  /**
+   * Environment variables: the SMTP settings and the alert recipient (src/alerts.ts), and the buyer a
+   * confirmed claim send fills in (src/claim.ts).
+   */
   vars: Record<string, string | undefined>;
   /** Opens an SMTP transport; tests inject a fake, so they never use a mail server. */
   smtp: Smtp;
+  /** Makes the browser page a claim is submitted on; tests inject a fake, so they never open a browser. */
+  formDriver: () => FormDriver;
 }
 
 /** How long `check` waits for one product page. */
@@ -197,8 +204,9 @@ async function sendAlerts(command: SendCommand & { kind: "alerts" }, env: CliEnv
 }
 
 /**
- * One claim, for one approval: checked again and filled first, so a refusal never reaches the guard
- * and never uses up the human's marker. A dry run prints the form. Submitting it is #15.
+ * One claim, for one approval (PRD watch-shop-a, "Send claim"): checked again and filled first, so a
+ * refusal never reaches the guard and never uses up the human's marker. A dry run prints the form; a
+ * confirmed send submits it on the shop's page and records the outcome.
  */
 async function sendClaim(command: SendCommand & { kind: "claim" }, env: CliEnv): Promise<number> {
   const shop = shopsByName(env).get(command.shop);
@@ -206,13 +214,78 @@ async function sendClaim(command: SendCommand & { kind: "claim" }, env: CliEnv):
     env.print(`shop "${command.shop}" has no shop file in ${env.shopsDir}/; nothing was sent.`);
     return 1;
   }
+  const label = `${shop.name} order ${command.orderNumber}`;
   const list = loadWatchlist(env.watchlistPath);
   const preparation = await prepareClaim(list, shop, command.orderNumber, env.today, env.fetch);
   if (!preparation.ok) {
-    env.print(`${shop.name} order ${command.orderNumber}: ${preparation.reason}; nothing was sent.`);
+    env.print(`${label}: ${preparation.reason}; nothing was sent.`);
     return 1;
   }
-  return runGuardedSend(command.confirm, [shop], env, formLines(shop, preparation.prepared));
+  const { prepared } = preparation;
+
+  // Read the buyer before the guard, so a missing one refuses without using up the marker. It is read
+  // only for a real send, and never written (decision 12). Without the marker the guard refuses first
+  // (step 6), and the kill switch's dry run needs no buyer.
+  let buyer: Buyer | undefined;
+  if (command.confirm && !killSwitchOn(shop) && markerExists(env.projectDir)) {
+    const read = buyerFrom(env.vars);
+    if (!read.ok) {
+      const [first, second] = read.unset;
+      const unset = second === undefined ? `${first} is` : `${first} and ${second} are`;
+      env.print(`${label}: ${unset} not set, so the claim cannot name the buyer; nothing was sent.`);
+      return 1;
+    }
+    buyer = read.buyer;
+  }
+
+  const result = guardedSend({ confirm: command.confirm, projectDir: env.projectDir, shops: [shop] }, () =>
+    submit(label, shop, prepared, buyer!, list, env),
+  );
+  if (result.mode === "dry-run") for (const line of formLines(shop, prepared)) env.print(line);
+  for (const line of result.lines) env.print(line);
+  if (result.mode !== "confirmed") return result.mode === "dry-run" ? 0 : 1;
+  return await result.sent!;
+}
+
+/**
+ * Submits a prepared claim on the shop's form and records the outcome (decision 20). A failure before
+ * the click leaves the claim drafted. Once submit is clicked, the claim is written as sent before the
+ * receipt is waited for, so stopping price-watch then cannot lead to a second send; the shop's
+ * reference is added when the receipt shows one, and a loud warning is printed when it does not.
+ */
+async function submit(label: string, shop: Shop, prepared: PreparedClaim, buyer: Buyer, list: Watchlist, env: CliEnv): Promise<number> {
+  const { form, receipt } = shop.claim;
+  const driver = env.formDriver();
+  try {
+    const fields = prepared.withBuyer(buyer);
+    const submission = await submitClaim(driver, { url: prepared.url, form, receipt, fields });
+    if (!submission.clicked) {
+      // A browser's error can quote what was filled in.
+      env.print(`${label}: ${withoutBuyer(submission.reason, buyer)}; the claim was not submitted and stays drafted.`);
+      env.print(`The confirmation is used up: create ${MARKER} again to retry.`);
+      return 1;
+    }
+    const { claim } = prepared;
+    claim.state = "sent";
+    claim.sent = env.today;
+    saveWatchlist(list, env.watchlistPath);
+    env.print(`${label}: submitted; the claim is marked sent on ${env.today}. Waiting for the shop's receipt at ${receipt.selector}.`);
+
+    const reference = await readReference(driver, receipt);
+    if (reference !== undefined) {
+      claim.reference = reference;
+      saveWatchlist(list, env.watchlistPath);
+      env.print(`${label}: the shop's reference is ${reference}.`);
+      return 0;
+    }
+    // After the click the shop may have the claim, but nothing proves it.
+    env.print(`WARNING: ${label} was submitted, but no reference matching ${receipt.reference_pattern} could be read at ${receipt.selector}.`);
+    env.print(`WARNING: the claim is marked sent on ${env.today} without a reference, so it is not sent twice.`);
+    env.print("WARNING: check with the shop by hand that it has the claim.");
+    return 1;
+  } finally {
+    await driver.close().catch(() => undefined);
+  }
 }
 
 /** The claim form as it would be filled, one field a line. */
@@ -223,20 +296,6 @@ function formLines(shop: Shop, prepared: PreparedClaim): string[] {
     ...prepared.fields.map(([name, value]) => `  ${name}: ${typeof value === "string" ? JSON.stringify(value) : value}`),
     `  then click ${form.submit}`,
   ];
-}
-
-/**
- * Runs a send for `shops` through the send guard, prints its decision, and returns the exit code.
- * `dryRunLines` is what a dry run shows of the send, printed before the guard's lines.
- */
-function runGuardedSend(confirm: boolean, shops: Shop[], env: CliEnv, dryRunLines: string[] = []): number {
-  const result = guardedSend({ confirm, projectDir: env.projectDir, shops }, (cleared) => {
-    // No channel can send yet (#13 alerts, #15 claims).
-    env.print(`${cleared.map((shop) => shop.name).join(", ")}: no channel can send yet; nothing was sent.`);
-  });
-  if (result.mode === "dry-run") for (const line of dryRunLines) env.print(line);
-  for (const line of result.lines) env.print(line);
-  return result.mode === "dry-run" ? 0 : 1;
 }
 
 /** The error for a watch whose shop has no shop file. */
@@ -453,6 +512,7 @@ function defaultEnv(): CliEnv {
     fetch: (url) => fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }),
     vars: process.env,
     smtp: (options) => nodemailer.createTransport(options),
+    formDriver: playwrightDriver,
   };
 }
 

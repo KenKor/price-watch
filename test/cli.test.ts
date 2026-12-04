@@ -3,19 +3,24 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Fetch } from "../src/check.ts";
 import { type CliEnv, main } from "../src/cli.ts";
+import type { FormDriver } from "../src/submit.ts";
 import {
   BUYER,
+  BUYER_VARS,
   DRAFTED,
   type FakeSmtp,
   PURCHASE,
   SMTP_VARS,
   answering,
+  fakeDriver,
   fakeSmtp,
   hasMarker,
+  noDriver,
   noFetch,
   pageAt,
   shopsDirWithKillSwitchOff,
   shopsDirWithShopB,
+  shownReceipt,
   tempDir,
   writeMarker,
 } from "./helpers.ts";
@@ -31,6 +36,8 @@ interface RunOptions {
   vars?: Record<string, string | undefined>;
   /** The SMTP transport; one that accepts every message by default. */
   smtp?: FakeSmtp;
+  /** The form driver; one that fails if called by default. */
+  formDriver?: () => FormDriver;
 }
 
 /** Runs one command in a temporary project directory. */
@@ -51,6 +58,7 @@ async function run(argv: string[], watches: unknown[] = [], options: RunOptions 
     fetch: options.fetch ?? noFetch,
     vars: options.vars ?? SMTP_VARS,
     smtp: smtp.open,
+    formDriver: options.formDriver ?? noDriver,
   };
   const code = await main(argv, env);
   const watchlist = () => JSON.parse(readFileSync(watchlistPath, "utf8")) as { watches: { product: string; state: string }[] };
@@ -193,10 +201,25 @@ describe("send claim", () => {
 
   // Changed under docs/prds/reviewed/watch-shop-a.md, plan item 5: a confirmed send is now
   // `send claim ... --confirm` and needs the marker and a shop with dry_run: false (was `send --confirm`).
-  it("sends nothing with --confirm either, because no channel sends yet", async () => {
-    const { code, out, hasMarker } = await run([...claim, "--confirm"], [], { ...claimable, marker: true, shopsDir: shopsDirWithKillSwitchOff() });
-    expect(code).toBe(1);
-    expect(out).toMatch(/nothing was sent/i);
+  // Changed under docs/prds/reviewed/watch-shop-a.md, plan item 8: the confirmed send now submits the
+  // claim through the form driver, with the buyer from the environment (was "sends nothing with
+  // --confirm either, because no channel sends yet": exit 1, "nothing was sent"). Item 5 says its
+  // placeholder lasts "until items 6 and 8 land". The marker is still used up.
+  it("submits the claim with --confirm, and uses up the marker", async () => {
+    const driver = fakeDriver({ afterClick: shownReceipt("SA-123456") });
+    const { code, out, hasMarker } = await run([...claim, "--confirm"], [], {
+      ...claimable,
+      marker: true,
+      shopsDir: shopsDirWithKillSwitchOff(),
+      vars: BUYER_VARS,
+      formDriver: driver.factory,
+    });
+    expect(code).toBe(0);
+    expect(out).toBe(
+      "shop-a order A-1000001: submitted; the claim is marked sent on 2026-12-03. Waiting for the shop's receipt at #thanks.\n" +
+        "shop-a order A-1000001: the shop's reference is SA-123456.",
+    );
+    expect(driver.made()).toBe(1);
     expect(hasMarker).toBe(false);
   });
 

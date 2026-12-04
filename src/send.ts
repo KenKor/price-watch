@@ -37,6 +37,11 @@ export interface SendResult<T = void> {
 /** Sends for the shops the guard cleared. Called at most once, after the marker is deleted. */
 export type Channel<T = void> = (shops: Shop[]) => T;
 
+/** Whether the human's marker is in `projectDir`: their approval of one confirmed send. */
+export function markerExists(projectDir: string): boolean {
+  return existsSync(join(projectDir, MARKER));
+}
+
 const REFUSED: SendResult<never> = {
   mode: "refused",
   lines: [`no confirmation marker: create ${MARKER} to approve this one send`],
@@ -52,8 +57,7 @@ export function guardedSend<T = void>(options: SendOptions, channel: Channel<T>)
   if (!options.confirm) {
     return { mode: "dry-run", lines: ["Dry run: nothing was sent. A real send needs --confirm."] };
   }
-  const marker = join(options.projectDir, MARKER);
-  if (!existsSync(marker)) return REFUSED;
+  if (!markerExists(options.projectDir)) return REFUSED;
 
   const held = options.shops.filter(killSwitchOn);
   const cleared = options.shops.filter((shop) => !killSwitchOn(shop));
@@ -61,7 +65,7 @@ export function guardedSend<T = void>(options: SendOptions, channel: Channel<T>)
   if (cleared.length === 0) return { mode: "dry-run", lines };
 
   try {
-    unlinkSync(marker); // one marker, one send
+    unlinkSync(join(options.projectDir, MARKER)); // one marker, one send
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return REFUSED;
     throw error;

@@ -1061,7 +1061,7 @@ the claim drafts.
   send leaves out shops with `dry_run: true`, and `dropped` becomes `alerted` only after the
   transport accepts the message. Each line's price is the watch's `last_price` (the `dropped`
   invariant in [Check](#check-decisions-2-6-7-8-14)).
-- [ ] **7. `send claim`, up to the dry run** ([#14](https://github.com/KenKor/price-watch/issues/14)) (decisions 12, 17, 18, 21; D-3; needs 2a and 5; end to
+- [x] **7. `send claim`, up to the dry run** ([#14](https://github.com/KenKor/price-watch/issues/14)) (decisions 12, 17, 18, 21; D-3; needs 2a and 5; end to
   end after 2b). Find the claim, refuse a closed window or a non-drafted claim, check again with item
   2a's page reading (a `product_when` mismatch refuses with `page is not for <product>`), refuse when
   the price is not below paid or the product is out of stock, fill the templates with buyer

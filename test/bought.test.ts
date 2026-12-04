@@ -120,7 +120,7 @@ describe("bought", () => {
     const args = ["shop-a", "A-KBD01", "--paid", "49.00", "--order", "A-1000001"];
     const { code, out, watchlistPath, written } = await bought(args, { watches: [watch], purchases: [purchase] });
     expect(code).toBe(1);
-    expect(out).toContain("shop-a order A-1000001 is already recorded");
+    expect(out).toContain("a purchase with shop-a order number A-1000001 already exists");
     expect(out).not.toContain("claimable until");
     expect(readFileSync(watchlistPath, "utf8")).toBe(written);
   });

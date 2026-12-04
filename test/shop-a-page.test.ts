@@ -15,10 +15,12 @@ describe("shop-a shop file against the recorded page", () => {
   });
 
   it("finds the product", () => {
-    // Also proves that the HTML parser matches a quoted-attribute selector exactly.
+    // Also proves that the HTML parser matches a quoted-attribute selector exactly: not another
+    // product, and not a product whose SKU is a prefix of A-MON27.
     expect(productSelector(shop, "A-MON27")).toBe('#product[data-sku="A-MON27"]');
     expect(page.querySelector(productSelector(shop, "A-MON27")!)).not.toBeNull();
     expect(page.querySelector(productSelector(shop, "A-MON28")!)).toBeNull();
+    expect(page.querySelector(productSelector(shop, "A-MON2")!)).toBeNull();
   });
 
   it("finds the in-stock marker", () => {

@@ -65,6 +65,24 @@ describe("shop files", () => {
     expect(() => parseShop("shop-x.yaml", text)).toThrow(/shop-x.yaml: price.product_when must contain \{\{ product \}\}/);
   });
 
+  // The refusal of " and \ in a product only keeps it inside a double-quoted string.
+  it.each([
+    "#product[data-sku='{{ product }}']",
+    "#product-{{ product }}",
+    `[title='x"{{ product }}"y']`,
+    '[data-sku="{{ product }}"], #p-{{ product }}',
+  ])("rejects a product_when that does not put {{ product }} in double quotes: %s", (template) => {
+    const text = VALID.replace(/^  product_when: .*$/m, `  product_when: ${JSON.stringify(template)}`);
+    expect(() => parseShop("shop-x.yaml", text)).toThrow(
+      /shop-x.yaml: price.product_when must put \{\{ product \}\} inside double quotes/,
+    );
+  });
+
+  it("accepts {{ product }} anywhere inside a double-quoted string in product_when", () => {
+    const text = VALID.replace(/^  product_when: .*$/m, `  product_when: '[data-sku="sku-{{ product }}"]'`);
+    expect(parseShop("shop-x.yaml", text).price.product_when).toBe('[data-sku="sku-{{ product }}"]');
+  });
+
   it("accepts {{ product }} in price.url instead of product_when", () => {
     const text = perProductShopText("http://localhost:8080/p/{{ product }}");
     expect(parseShop("shop-x.yaml", text).price.url).toBe("http://localhost:8080/p/{{ product }}");
@@ -94,6 +112,12 @@ describe("the watched product in a shop file", () => {
 
   it("fills {{ product }} into product_when", () => {
     expect(productSelector(sharedPage, "A-MON27")).toBe('#product[data-sku="A-MON27"]');
+  });
+
+  it("also fills {{product}} written without spaces", () => {
+    expect(productUrl(parseShop("shop-y.yaml", perProductShopText("http://localhost:8080/p/{{product}}")), "A-MON27")).toBe(
+      "http://localhost:8080/p/A-MON27",
+    );
   });
 
   it("has no product selector when the shop file has no product_when", () => {

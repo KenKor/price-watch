@@ -25,7 +25,8 @@ export interface Price {
   in_stock_when?: string;
   /**
    * A selector template with `{{ product }}` that must match on the page for it to count as the
-   * watched product's page, such as '[data-product-id="{{ product }}"]'.
+   * watched product's page, such as '[data-product-id="{{ product }}"]'. Every `{{ product }}`
+   * sits inside a double-quoted string, which a product cannot leave: it never contains `"` or `\`.
    */
   product_when?: string;
 }
@@ -104,6 +105,13 @@ export function parseShop(file: string, text: string): Shop {
     if (!hasProductPlaceholder(price.product_when as string)) {
       fail(`price.product_when must contain {{ product }}, got "${price.product_when}"`);
     }
+    if (!productInDoubleQuotes(price.product_when as string)) {
+      fail(
+        `price.product_when must put {{ product }} inside double quotes, such as ` +
+          `'[data-product-id="{{ product }}"]', so a product cannot break out of the selector; ` +
+          `got "${price.product_when}"`,
+      );
+    }
   }
   if (!hasProductPlaceholder(price.url as string) && price.product_when === undefined) {
     fail(
@@ -165,6 +173,21 @@ function fillProduct(template: string, product: string, encode: (product: string
     throw new ShopError(`refusing product ${JSON.stringify(product)}: a product cannot contain " or \\`);
   }
   return template.replace(PRODUCT_PLACEHOLDER, () => encode(product));
+}
+
+/** Whether every `{{ product }}` in a selector template sits inside a double-quoted CSS string. */
+function productInDoubleQuotes(template: string): boolean {
+  let quote: string | undefined;
+  return template.split(PRODUCT_PLACEHOLDER).every((text, i) => {
+    if (i > 0 && quote !== '"') return false;
+    for (let j = 0; j < text.length; j++) {
+      const c = text[j];
+      if (c === "\\") j++;
+      else if (quote !== undefined) quote = c === quote ? undefined : quote;
+      else if (c === '"' || c === "'") quote = c;
+    }
+    return true;
+  });
 }
 
 function hasProductPlaceholder(template: string): boolean {

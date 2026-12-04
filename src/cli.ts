@@ -1,7 +1,15 @@
 // The price-watch command line: `due`, `check`, `bought`, `report`, `send alerts`, `send claim`.
 import { reportLines } from "./report.ts";
 import { guardedSend } from "./send.ts";
-import { DEFAULT_SHOPS_DIR, type Shop, ShopError, checkEveryDays, loadShops } from "./shop.ts";
+import {
+  DEFAULT_SHOPS_DIR,
+  type Shop,
+  ShopError,
+  checkEveryDays,
+  loadShops,
+  productSelector,
+  productUrl,
+} from "./shop.ts";
 import {
   DEFAULT_WATCHLIST_PATH,
   type CalendarDate,
@@ -12,6 +20,7 @@ import {
   isCalendarDate,
   lastClaimable,
   loadWatchlist,
+  purchaseKey,
   saveWatchlist,
   toCents,
 } from "./watchlist.ts";
@@ -194,9 +203,17 @@ function bought(args: string[], env: CliEnv): number {
   const { purchase, target } = parsed;
   const shop = shopsByName(env).get(purchase.shop);
   if (shop === undefined) return refuseBought(env, `no shop file for "${purchase.shop}" in ${env.shopsDir}/`);
+  try {
+    // The shop file's own rule for which products its pages can name; `check` applies it too.
+    productUrl(shop, purchase.product);
+    productSelector(shop, purchase.product);
+  } catch (error) {
+    if (error instanceof ShopError) return refuseBought(env, error.message);
+    throw error;
+  }
 
   const watchlist = loadWatchlist(env.watchlistPath);
-  if (watchlist.purchases.some((p) => p.shop === purchase.shop && p.order_number === purchase.order_number)) {
+  if (watchlist.purchases.some((p) => purchaseKey(p) === purchaseKey(purchase))) {
     return refuseBought(env, `a purchase with ${purchase.shop} order number ${purchase.order_number} already exists`);
   }
   watchlist.purchases.push(purchase);

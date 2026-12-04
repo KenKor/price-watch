@@ -5,6 +5,14 @@ import { type CliEnv, main } from "../src/cli.ts";
 import { type Purchase, type Watch, type Watchlist, loadWatchlist } from "../src/watchlist.ts";
 import { tempDir } from "./helpers.ts";
 
+/** A shops directory with shop A and a copy of it named shop-b. */
+function shopsAandB(): string {
+  const shopsDir = tempDir("pw-shops-");
+  copyFileSync("shops/shop-a.yaml", join(shopsDir, "shop-a.yaml"));
+  writeFileSync(join(shopsDir, "shop-b.yaml"), readFileSync("shops/shop-a.yaml", "utf8").replace("name: shop-a", "name: shop-b"));
+  return shopsDir;
+}
+
 // Order numbers here are made up.
 async function bought(args: string[], start?: Partial<Watchlist>, env: Partial<CliEnv> = {}) {
   const dir = tempDir("pw-bought-");
@@ -43,15 +51,33 @@ describe("bought", () => {
   });
 
   it("records the same order number at another shop", async () => {
-    const shopsDir = tempDir("pw-shops-");
-    copyFileSync("shops/shop-a.yaml", join(shopsDir, "shop-a.yaml"));
-    writeFileSync(join(shopsDir, "shop-b.yaml"), readFileSync("shops/shop-a.yaml", "utf8").replace("name: shop-a", "name: shop-b"));
     const args = ["shop-b", "B-MON27", "--paid", "329.00", "--order", "A-1000001"];
-    const { code, list } = await bought(args, { purchases: [purchase] }, { shopsDir });
+    const { code, list } = await bought(args, { purchases: [purchase] }, { shopsDir: shopsAandB() });
     expect(code).toBe(0);
     expect(list().purchases.map((p) => [p.shop, p.order_number])).toEqual([
       ["shop-a", "A-1000001"],
       ["shop-b", "A-1000001"],
+    ]);
+  });
+
+  it("creates a watch at its own shop when only another shop watches the same product", async () => {
+    const args = ["shop-b", "A-MON27", "--paid", "329.00", "--order", "B-2000001"];
+    const { code, out, list } = await bought(args, { watches: [watch] }, { shopsDir: shopsAandB() });
+    expect(code).toBe(0);
+    expect(out).toContain("watch created with target 329.00 (the price paid; no --target given)");
+    expect(list().watches).toEqual([
+      watch,
+      { shop: "shop-b", product: "A-MON27", target_price: 329, state: "watching", added: "2026-11-25" },
+    ]);
+  });
+
+  it("creates a watch for its own product when the shop only watches another product", async () => {
+    const args = ["shop-a", "A-KBD01", "--paid", "49.00", "--order", "A-1000002"];
+    const { out, list } = await bought(args, { watches: [watch] });
+    expect(out).toContain("watch created with target 49.00 (the price paid; no --target given)");
+    expect(list().watches.map((w) => [w.shop, w.product])).toEqual([
+      ["shop-a", "A-MON27"],
+      ["shop-a", "A-KBD01"],
     ]);
   });
 
@@ -134,6 +160,12 @@ describe("bought", () => {
       expect(existsSync(result.watchlistPath)).toBe(false);
       return result.out;
     }
+
+    it.each(['A"MON27', "A\\MON27"])("a product %j, which the shop's product page cannot be matched to", async (product) => {
+      const out = await refused(["shop-a", product, "--paid", "329.00", "--order", "A-1000001"]);
+      expect(out).toContain(`refusing product ${JSON.stringify(product)}: a product cannot contain " or \\`);
+      expect(out).toContain("nothing was recorded");
+    });
 
     it("a shop with no shop file", async () => {
       const out = await refused(["shop-z", "A-MON27", "--paid", "329.00", "--order", "A-1000001"]);

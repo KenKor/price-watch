@@ -1,8 +1,9 @@
-// Setup shared by the send tests: a temporary project directory, the human's marker, and shop A
-// with its kill switch off.
+// Setup shared by the CLI tests: a temporary project directory, the human's marker, shop A with its
+// kill switch off, and a fetch for commands that read no page.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { Fetch } from "../src/check.ts";
 import { MARKER } from "../src/send.ts";
 import { loadShops, type Shop } from "../src/shop.ts";
 
@@ -33,3 +34,6 @@ export function shopsDirWithKillSwitchOff(): string {
   writeFileSync(join(dir, "shop-a.yaml"), text);
   return dir;
 }
+
+/** The fetch for a command that reads no product page: fails if called, so no test uses the network. */
+export const noFetch: Fetch = () => Promise.reject(new Error("this command reads no product page"));

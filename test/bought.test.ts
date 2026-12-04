@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CliEnv, main } from "../src/cli.ts";
 import { type Purchase, type Watch, type Watchlist, loadWatchlist } from "../src/watchlist.ts";
-import { tempDir } from "./helpers.ts";
+import { noFetch, tempDir } from "./helpers.ts";
 
 /** A shops directory with shop A and a copy of it named shop-b. */
 function shopsAandB(): string {
@@ -21,7 +21,15 @@ async function bought(args: string[], start?: Partial<Watchlist>, env: Partial<C
   if (written !== undefined) writeFileSync(watchlistPath, written);
   const lines: string[] = [];
   const print = (line: string) => lines.push(line);
-  const code = await main(["bought", ...args], { watchlistPath, shopsDir: "shops", projectDir: dir, today: "2026-11-25", print, ...env });
+  const code = await main(["bought", ...args], {
+    watchlistPath,
+    shopsDir: "shops",
+    projectDir: dir,
+    today: "2026-11-25",
+    print,
+    fetch: noFetch,
+    ...env,
+  });
   return { code, out: lines.join("\n"), list: () => loadWatchlist(watchlistPath), watchlistPath, written };
 }
 
@@ -89,6 +97,7 @@ describe("bought", () => {
       projectDir: tempDir(),
       today: "2026-11-25",
       print: (l) => lines.push(l),
+      fetch: noFetch,
     });
     expect(code).toBe(2);
     expect(lines.join("\n")).toMatch(/usage: price-watch <.*\bbought <shop> <product> --paid <price> --order <n>/);

@@ -109,19 +109,19 @@ describe("report", () => {
 
   // The ticket's example: bought 2026-11-20 at shop A (window_days 14), so claimable until 2026-12-04;
   // the claim was drafted 2026-12-02 and never sent.
-  const missed = { ...purchase, order_number: "A-1000002", date: "2026-11-20" };
-  const missedClaim = { ...claim, order_number: "A-1000002" };
-  const missedLine = "  shop-a  A-MON27  order A-1000002  drafted 2026-12-02  claimable until 2026-12-04";
+  const closedPurchase = { ...purchase, order_number: "A-1000002", date: "2026-11-20" };
+  const closedClaim = { ...claim, order_number: "A-1000002" };
+  const closedLine = "  shop-a  A-MON27  order A-1000002  drafted 2026-12-02  claimable until 2026-12-04";
 
   it("lists a drafted claim whose window closed the day before under `Window closed, not sent:`", async () => {
-    const { lines } = await report("2026-12-05", { watches: [watch], purchases: [missed], claims: [missedClaim] });
+    const { lines } = await report("2026-12-05", { watches: [watch], purchases: [closedPurchase], claims: [closedClaim] });
     expect(lines.join("\n")).toBe(
       [
         "2026-12-05 report",
         "Claims closing within 3 days:",
         "  none",
         "Window closed, not sent:",
-        missedLine,
+        closedLine,
         "Stale watches:",
         "  none",
         "Purchases in their window without a claim: 0",
@@ -129,30 +129,30 @@ describe("report", () => {
     );
   });
 
-  it("still lists it the next day, and on every run until its state is set by hand", async () => {
-    const { lines } = await report("2026-12-06", { watches: [watch], purchases: [missed], claims: [missedClaim] });
-    expect(lines.slice(3, 5)).toEqual(["Window closed, not sent:", missedLine]);
+  it("still lists a drafted claim past its window the next day, until its state is set by hand", async () => {
+    const { lines } = await report("2026-12-06", { watches: [watch], purchases: [closedPurchase], claims: [closedClaim] });
+    expect(lines.slice(3, 5)).toEqual(["Window closed, not sent:", closedLine]);
   });
 
-  it.each(["expired", "sent", "refunded", "refused"])("no longer lists it once its state is %s", async (state) => {
-    const resolved = { ...missedClaim, state };
-    const { lines } = await report("2026-12-06", { watches: [watch], purchases: [missed], claims: [resolved] });
+  it.each(["expired", "sent", "refunded", "refused"])("no longer lists a claim past its window once its state is %s", async (state) => {
+    const handled = { ...closedClaim, state };
+    const { lines } = await report("2026-12-06", { watches: [watch], purchases: [closedPurchase], claims: [handled] });
     expect(lines.slice(3, 5)).toEqual(["Window closed, not sent:", "  none"]);
   });
 
   it("keeps a claim on its last claimable day in the 3-day list, not under `Window closed, not sent:`", async () => {
-    const { lines } = await report("2026-12-04", { watches: [watch], purchases: [missed], claims: [missedClaim] });
-    expect(lines.slice(1, 5)).toEqual(["Claims closing within 3 days:", missedLine, "Window closed, not sent:", "  none"]);
+    const { lines } = await report("2026-12-04", { watches: [watch], purchases: [closedPurchase], claims: [closedClaim] });
+    expect(lines.slice(1, 5)).toEqual(["Claims closing within 3 days:", closedLine, "Window closed, not sent:", "  none"]);
   });
 
   it("leaves the watchlist file byte for byte as it was", async () => {
     const stale = { ...watch, state: "stale", last_checked: "2026-12-03" };
     // On 12-07, A-1000001 is closing soon and A-1000002's window has closed: both sections have a line.
-    const before = { watches: [stale], purchases: [purchase, missed], claims: [claim, missedClaim] };
-    const { lines, watchlistPath } = await report("2026-12-07", before);
-    expect(lines).toContain(missedLine);
+    const watchlist = { watches: [stale], purchases: [purchase, closedPurchase], claims: [claim, closedClaim] };
+    const { lines, watchlistPath } = await report("2026-12-07", watchlist);
+    expect(lines).toContain(closedLine);
     // Written by hand as compact JSON; a save would rewrite it indented.
-    expect(readFileSync(watchlistPath, "utf8")).toBe(JSON.stringify(before));
+    expect(readFileSync(watchlistPath, "utf8")).toBe(JSON.stringify(watchlist));
   });
 
   it("fails clearly on a purchase at a shop without a shop file", async () => {

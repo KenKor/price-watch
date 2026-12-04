@@ -27,7 +27,8 @@ export function reportLines(
     .filter((claim) => claim.state === "drafted")
     .map((claim) => ({ claim, ...purchases.get(purchaseKey(claim))! }));
   const closingSoon = drafted.filter(({ until }) => today <= until && until <= horizon);
-  // A drafted claim past its window stays listed until the person sets its state by hand (D-1).
+  // A drafted claim past its window stays listed until the person sets its state by hand
+  // (PRD watch-shop-a, D-1).
   const windowClosed = drafted.filter(({ until }) => today > until);
 
   const lines = [`${today} report`];

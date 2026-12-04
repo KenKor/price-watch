@@ -134,6 +134,20 @@ describe("report", () => {
     expect(lines.slice(3, 5)).toEqual(["Window closed, not sent:", closedLine]);
   });
 
+  it("lists every drafted claim past its window, not just the first", async () => {
+    // Bought 2026-11-19 at shop A: claimable until 2026-12-03.
+    const earlier = { ...closedPurchase, order_number: "A-1000003", date: "2026-11-19" };
+    const earlierClaim = { ...closedClaim, order_number: "A-1000003" };
+    const { lines } = await report("2026-12-05", {
+      watches: [watch], purchases: [closedPurchase, earlier], claims: [closedClaim, earlierClaim],
+    });
+    expect(lines.slice(3, 6)).toEqual([
+      "Window closed, not sent:",
+      closedLine,
+      "  shop-a  A-MON27  order A-1000003  drafted 2026-12-02  claimable until 2026-12-03",
+    ]);
+  });
+
   it.each(["expired", "sent", "refunded", "refused"])("no longer lists a claim past its window once its state is %s", async (state) => {
     const handled = { ...closedClaim, state };
     const { lines } = await report("2026-12-06", { watches: [watch], purchases: [closedPurchase], claims: [handled] });

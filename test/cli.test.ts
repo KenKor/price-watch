@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CliEnv, main } from "../src/cli.ts";
-import { type FakeSmtp, SMTP_VARS, fakeSmtp, hasMarker, noFetch, shopsDirWithKillSwitchOff, tempDir, writeMarker } from "./helpers.ts";
+import { BUYER, type FakeSmtp, SMTP_VARS, fakeSmtp, hasMarker, noFetch, shopsDirWithKillSwitchOff, shopsDirWithShopB, tempDir, writeMarker } from "./helpers.ts";
 
 interface RunOptions {
   /** Create the human's marker in the temporary project directory first. */
@@ -271,8 +271,8 @@ describe("send alerts: the email", () => {
     ]);
     expect(smtp.messages).toEqual([
       {
-        from: "buyer@example.invalid",
-        to: "buyer@example.invalid",
+        from: BUYER.email,
+        to: BUYER.email,
         subject: "price-watch: 2 prices below target",
         text: "Shop A  A-MON27  289.00 (target 299.00)\nShop A  A-MON32  419.50 (target 450.00)\n",
       },
@@ -307,10 +307,18 @@ describe("send alerts: the email", () => {
     expect(hasMarker).toBe(false);
   });
 
+  it("refuses without the marker before listing anything as dry run, when one shop is held back", async () => {
+    const shopB = { ...dropped, shop: "shop-b", product: "B-TV55", target_price: 600, last_price: 549 };
+    const { code, out, smtp } = await run(["send", "alerts", "--confirm"], [dropped, shopB], { shopsDir: shopsDirWithShopB() });
+    expect(code).toBe(1);
+    expect(out).toBe(NO_MARKER);
+    expect(smtp.opened).toEqual([]);
+  });
+
   it("changes no watch when the transport fails, and shows no credential in the error", async () => {
     const failure = new Error(
       `Invalid login for test-smtp-user: 535 rejected AHRlc3Qtc210cC11c2VyAHRlc3Qtc210cC1wYXNzd29yZA== ` +
-        `(test-smtp-password) for buyer@example.invalid`,
+        `(test-smtp-password) for ${BUYER.email}`,
     );
     const { code, out, hasMarker, smtp, watchlist } = await run(["send", "alerts", "--confirm"], [dropped, dropped2], {
       marker: true,
@@ -322,21 +330,14 @@ describe("send alerts: the email", () => {
     expect(watchlist().watches.map((w) => w.state)).toEqual(["dropped", "dropped"]);
     expect(out).toMatch(/alert email not sent: Invalid login for \$PRICE_WATCH_SMTP_USER/);
     expect(out).toMatch(/no watch changed/i);
-    for (const secret of ["test-smtp-user", "test-smtp-password", "buyer@example.invalid", "AHRlc3Qtc210cC11c2Vy"]) {
+    for (const secret of ["test-smtp-user", "test-smtp-password", BUYER.email, "AHRlc3Qtc210cC11c2Vy"]) {
       expect(out).not.toContain(secret);
     }
     expect(hasMarker).toBe(false); // a failed send does not restore it (D-4)
   });
 
   it("changes no watch when the server answers but rejects the recipient", async () => {
-    const rejecting: FakeSmtp = fakeSmtp();
-    const accept = rejecting.open;
-    rejecting.open = (options) => ({
-      sendMail: async (message) => {
-        await accept(options).sendMail(message);
-        return { accepted: [], rejected: [message.to] };
-      },
-    });
+    const rejecting = fakeSmtp("reject recipient");
     const { code, out, watchlist } = await run(["send", "alerts", "--confirm"], [dropped], {
       marker: true,
       shopsDir: shopsDirWithKillSwitchOff(),
@@ -344,7 +345,7 @@ describe("send alerts: the email", () => {
     });
     expect(code).toBe(1);
     expect(out).toContain("alert email not sent: the SMTP server did not accept $PRICE_WATCH_ALERT_TO");
-    expect(out).not.toContain("buyer@example.invalid");
+    expect(out).not.toContain(BUYER.email);
     expect(watchlist().watches.map((w) => w.state)).toEqual(["dropped"]);
   });
 
@@ -384,7 +385,7 @@ describe("send alerts: the email", () => {
     });
     expect(code).toBe(0);
     expect(smtp.opened).toEqual([{ host: "smtp.example.invalid", port: 465, secure: true, requireTLS: false }]);
-    expect(smtp.messages.map((m) => [m.from, m.to])).toEqual([["alerts@example.invalid", "buyer@example.invalid"]]);
+    expect(smtp.messages.map((m) => [m.from, m.to])).toEqual([["alerts@example.invalid", BUYER.email]]);
   });
 
   it("uses port 587 when none is set", async () => {
@@ -397,18 +398,6 @@ describe("send alerts: the email", () => {
     expect(smtp.opened.map((o) => o.port)).toEqual([587]);
   });
 });
-
-/** A shops directory with shop A as it is (dry_run: true) and a shop B with dry_run: false. */
-function shopsDirWithShopB(): string {
-  const dir = tempDir("pw-shops-");
-  const text = readFileSync(join("shops", "shop-a.yaml"), "utf8");
-  writeFileSync(join(dir, "shop-a.yaml"), text);
-  writeFileSync(
-    join(dir, "shop-b.yaml"),
-    text.replace(/^name: shop-a$/m, "name: shop-b").replace(/^display_name: Shop A$/m, "display_name: Shop B").replace(/^dry_run: true/m, "dry_run: false"),
-  );
-  return dir;
-}
 
 describe("check and unknown commands", () => {
   it("check says nothing is due on an empty watchlist, and reads no page", async () => {

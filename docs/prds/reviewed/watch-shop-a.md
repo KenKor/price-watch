@@ -1078,6 +1078,11 @@ the claim drafts.
   send leaves out shops with `dry_run: true`, and `dropped` becomes `alerted` only after the
   transport accepts the message. Each line's price is the watch's `last_price` (the `dropped`
   invariant in [Check](#check-decisions-2-6-7-8-14)).
+  - Assertion changes in `test/cli.test.ts` (named by #13's implementation, 2026-12-04, not in the
+    reviewed plan; the user approves them with the PR): "deletes the marker on a confirmed send"
+    now expects the email sent and exit 0 (item 5's placeholder said nothing was sent until this
+    item); "holds a confirmed send back for a shop with dry_run: true" now expects the held watches
+    listed after the kill-switch line (#13: "listed as dry run").
 - [ ] **7. `send claim`, up to the dry run** ([#14](https://github.com/KenKor/price-watch/issues/14)) (decisions 12, 17, 18, 21; D-3; needs 2a and 5; end to
   end after 2b). Find the claim, refuse a closed window or a non-drafted claim, check again with item
   2a's page reading (a `product_when` mismatch refuses with `page is not for <product>`), refuse when

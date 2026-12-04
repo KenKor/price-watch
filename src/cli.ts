@@ -164,8 +164,9 @@ async function sendAlerts(command: SendCommand & { kind: "alerts" }, env: CliEnv
     return { included, email, delivered: deliver(env.smtp, settings!, email) };
   });
   for (const line of result.lines) env.print(line);
+  // A refusal sends nothing for any shop, so nothing is singled out as held back.
   const held = dropped.filter((watch) => killSwitchOn(shopOf(watch)));
-  if (command.confirm && held.length > 0) {
+  if (command.confirm && result.mode !== "refused" && held.length > 0) {
     env.print("Not sent (dry run), still dropped:");
     for (const watch of held) env.print(`  ${alertLine(watch, shopOf(watch))}`);
   }

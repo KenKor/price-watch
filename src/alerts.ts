@@ -8,6 +8,13 @@ import { type Watch, formatCents, toCents } from "./watchlist.ts";
 /** How output names the recipient: logs carry no personal data, so never the address itself. */
 export const RECIPIENT_SHOWN = "$PRICE_WATCH_ALERT_TO";
 
+/** The alert's content: its subject and one line per dropped watch. */
+export interface AlertEmail {
+  subject: string;
+  lines: string[];
+}
+
+/** The alert as handed to the SMTP transport. */
 export interface AlertMessage {
   from: string;
   to: string;
@@ -23,7 +30,7 @@ export function alertLine(watch: Watch, shop: Shop): string {
 }
 
 /** The subject and body of the email for `watches`, each with its shop. */
-export function alertEmail(watches: Watch[], shopOf: (watch: Watch) => Shop): { subject: string; lines: string[] } {
+export function alertEmail(watches: Watch[], shopOf: (watch: Watch) => Shop): AlertEmail {
   const count = watches.length;
   return {
     subject: `price-watch: ${count} ${count === 1 ? "price" : "prices"} below target`,
@@ -32,7 +39,7 @@ export function alertEmail(watches: Watch[], shopOf: (watch: Watch) => Shop): { 
 }
 
 /** The email as the human sees it: the recipient as `$PRICE_WATCH_ALERT_TO`, never the address. */
-export function printableEmail(email: { subject: string; lines: string[] }): string[] {
+export function printableEmail(email: AlertEmail): string[] {
   return [`To: ${RECIPIENT_SHOWN}`, `Subject: ${email.subject}`, "", ...email.lines, ""];
 }
 
@@ -113,7 +120,7 @@ export function readAlertSettings(vars: Vars): AlertSettings | { error: string }
  * Hands the email to the SMTP server. Resolves once the server accepts it; rejects on any failure,
  * including a server that answers but rejects the recipient.
  */
-export async function deliver(smtp: Smtp, settings: AlertSettings, email: { subject: string; lines: string[] }): Promise<void> {
+export async function deliver(smtp: Smtp, settings: AlertSettings, email: AlertEmail): Promise<void> {
   const transport = smtp(settings.smtp);
   const info = await transport.sendMail({
     from: settings.from,

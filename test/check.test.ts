@@ -2,7 +2,7 @@
 // states and claim drafts come out in the printed lines and in the watchlist file. The recorded page
 // is untrusted content, hidden notice block included; each variant edits its text, so it keeps the
 // rest of the real page.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -28,6 +28,18 @@ function pageAt(price: string, inStock = true): string {
 type Answer = string | { status: number; body?: string } | Error;
 
 /** A project directory with a watchlist, run day by day against the answers of a fake fetch. */
+/** A shops directory holding shop A's file with each `from` replaced by its `to`. */
+function shopsDirWith(...edits: [from: string, to: string][]): string {
+  const dir = mkdtempSync(join(tmpdir(), "pw-shops-"));
+  const text = edits.reduce((yaml, [from, to]) => edit(yaml, from, to), readFileSync("shops/shop-a.yaml", "utf8"));
+  writeFileSync(join(dir, "shop-a.yaml"), text);
+  return dir;
+}
+
+const PER_PRODUCT_URL: [string, string] = ["url: http://localhost:8080/", 'url: "http://localhost:8080/products/{{ product }}"'];
+const PRODUCT_WHEN = `  product_when: '#product[data-sku="{{ product }}"]'`;
+const IN_STOCK_WHEN = `  in_stock_when: "#stock"\n`;
+
 function project(start: Partial<Watchlist>, shopsDir = "shops") {
   const dir = mkdtempSync(join(tmpdir(), "pw-check-"));
   const watchlistPath = join(dir, "watchlist.json");
@@ -206,14 +218,7 @@ describe("a check that cannot read a price", () => {
   });
 
   it("is gone on a 404 when the URL names the product", async () => {
-    const shopsDir = mkdtempSync(join(tmpdir(), "pw-shops-"));
-    const perProduct = readFileSync("shops/shop-a.yaml", "utf8").replace(
-      "url: http://localhost:8080/",
-      'url: "http://localhost:8080/products/{{ product }}"',
-    );
-    mkdirSync(shopsDir, { recursive: true });
-    writeFileSync(join(shopsDir, "shop-a.yaml"), perProduct);
-    const p = project({ watches: [earlier] }, shopsDir);
+    const p = project({ watches: [earlier] }, shopsDirWith(PER_PRODUCT_URL));
     const { out } = await p.check("2026-12-03", { status: 404 });
     expect(p.requests).toEqual(["http://localhost:8080/products/A-MON27"]);
     expect(p.list().watches[0]).toEqual({ ...earlier, state: "gone" });
@@ -318,5 +323,23 @@ describe("the page is untrusted content", () => {
     }
     // The notice asks for a price of € 1.00 and a claim for every purchase.
     expect(p.list().watches[0]?.last_price).not.toBe(1);
+  });
+});
+
+describe("shop files other than shop A's", () => {
+  it("treat a product as always in stock without in_stock_when", async () => {
+    const p = project({ watches: [watch], purchases: [purchase] }, shopsDirWith([IN_STOCK_WHEN, ""]));
+    await p.check("2026-12-03", pageAt("€ 289.00", false));
+    expect(p.list().watches[0]).toMatchObject({ state: "dropped", last_price: 289 });
+    expect(p.list().claims).toEqual([{ shop: "shop-a", order_number: "A-1000001", state: "drafted", drafted: "2026-12-03" }]);
+  });
+
+  it("read the product's own page when price.url names the product and there is no product_when", async () => {
+    const shopsDir = shopsDirWith(PER_PRODUCT_URL, [PRODUCT_WHEN, ""]);
+    // No product_when, so even a page naming another product counts: the URL says whose page it is.
+    const p = project({ watches: [watch] }, shopsDir);
+    await p.check("2026-12-03", edit(pageAt("€ 289.00"), 'data-sku="A-MON27"', 'data-sku="A-MON99"'));
+    expect(p.requests).toEqual(["http://localhost:8080/products/A-MON27"]);
+    expect(p.list().watches[0]).toMatchObject({ state: "dropped", last_price: 289 });
   });
 });

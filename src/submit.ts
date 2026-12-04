@@ -25,14 +25,10 @@ export interface FormDriver {
 }
 
 /**
- * What submitting a claim came to.
- * - Not clicked: a step before the click failed, so the shop cannot have the claim.
- * - Clicked: the shop may have the claim. `reference` is the match of the shop's
- *   `reference_pattern` in the visible receipt, or undefined when none could be read.
+ * What submitting a claim came to. Not clicked: a step before the click failed, so the shop cannot
+ * have the claim. Clicked: the shop may have it, whatever its receipt says later.
  */
-export type Submission =
-  | { clicked: false; reason: string }
-  | { clicked: true; reference: string | undefined };
+export type Submission = { clicked: false; reason: string } | { clicked: true };
 
 /** What to submit: the claim form filled in, on the page where it lives (decision 15). */
 export interface ClaimSubmission {
@@ -43,22 +39,28 @@ export interface ClaimSubmission {
 }
 
 /**
- * Opens the page, fills the form, clicks submit, and reads the reference from the receipt once it is
- * visible. Only the receipt's text is read, and only the match is returned: the page is untrusted.
- * Leaves the driver open, so the caller can record the outcome before closing it.
+ * Opens the page, fills the form and clicks submit. Returns as soon as the click is done, so the
+ * caller can record the claim as sent before waiting for the receipt (readReference). Leaves the
+ * driver open.
  */
 export async function submitClaim(driver: FormDriver, submission: ClaimSubmission): Promise<Submission> {
   const before = await stepsBeforeClick(driver, submission);
-  if (before !== undefined) return { clicked: false, reason: before };
-  const { receipt } = submission;
+  return before === undefined ? { clicked: true } : { clicked: false, reason: before };
+}
+
+/**
+ * The shop's reference after a click: the match of `reference_pattern` in the receipt once it is
+ * visible, or undefined when none can be read (decision 20). Only the receipt's text is read, and only
+ * the match is returned: the page is untrusted.
+ */
+export async function readReference(driver: FormDriver, receipt: Receipt): Promise<string | undefined> {
   let text: string | undefined;
   try {
     text = await driver.visibleText(receipt.selector);
   } catch {
-    text = undefined; // the click happened; an unreadable receipt is a missing reference (decision 20)
+    return undefined;
   }
-  const match = text === undefined ? null : new RegExp(receipt.reference_pattern).exec(text);
-  return { clicked: true, reference: match?.[0] };
+  return text === undefined ? undefined : new RegExp(receipt.reference_pattern).exec(text)?.[0];
 }
 
 /** Opens, fills and clicks; returns why a step failed, or undefined once the click is done. */

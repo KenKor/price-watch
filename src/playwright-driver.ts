@@ -35,7 +35,8 @@ export function playwrightDriver(): FormDriver {
     },
     async click(selector) {
       // Without noWaitAfter, click waits for a navigation the click started and can throw after the
-      // shop has the claim; FormDriver.click throws only when the click did not happen.
+      // shop has the claim; FormDriver.click throws only when the click did not happen. Playwright marks
+      // the option deprecated because it will become the default; keep it until then.
       await openPage().locator(selector).click({ noWaitAfter: true });
     },
     async visibleText(selector) {

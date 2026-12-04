@@ -203,8 +203,8 @@ describe("send claim", () => {
   // `send claim ... --confirm` and needs the marker and a shop with dry_run: false (was `send --confirm`).
   // Changed under docs/prds/reviewed/watch-shop-a.md, plan item 8: the confirmed send now submits the
   // claim through the form driver, with the buyer from the environment (was "sends nothing with
-  // --confirm either, because no channel sends yet": exit 1, "nothing was sent"). Item 5's placeholder
-  // lasted until item 8. The marker is still used up.
+  // --confirm either, because no channel sends yet": exit 1, "nothing was sent"). Item 5 says its
+  // placeholder lasts "until items 6 and 8 land". The marker is still used up.
   it("submits the claim with --confirm, and uses up the marker", async () => {
     const driver = fakeDriver({ afterClick: shownReceipt("SA-123456") });
     const { code, out, hasMarker } = await run([...claim, "--confirm"], [], {
@@ -215,7 +215,10 @@ describe("send claim", () => {
       formDriver: driver.factory,
     });
     expect(code).toBe(0);
-    expect(out).toBe("shop-a order A-1000001: claim sent on 2026-12-03; the shop's reference is SA-123456.");
+    expect(out).toBe(
+      "shop-a order A-1000001: submitted; the claim is marked sent on 2026-12-03. Waiting for the shop's receipt at #thanks.\n" +
+        "shop-a order A-1000001: the shop's reference is SA-123456.",
+    );
     expect(driver.made()).toBe(1);
     expect(hasMarker).toBe(false);
   });

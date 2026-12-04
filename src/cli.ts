@@ -6,7 +6,7 @@ import { type Buyer, type PreparedClaim, buyerFrom, prepareClaim, withoutBuyer }
 import { playwrightDriver } from "./playwright-driver.ts";
 import { reportLines } from "./report.ts";
 import { MARKER, guardedSend, markerExists } from "./send.ts";
-import { type FormDriver, submitClaim } from "./submit.ts";
+import { type FormDriver, readReference, submitClaim } from "./submit.ts";
 import {
   DEFAULT_SHOPS_DIR,
   type Shop,
@@ -248,9 +248,10 @@ async function sendClaim(command: SendCommand & { kind: "claim" }, env: CliEnv):
 }
 
 /**
- * Submits a prepared claim on the shop's form and records the outcome (decision 20): sent with the
- * shop's reference, or sent without one and a loud warning once submit was clicked. A failure before
- * the click leaves the claim drafted. The watchlist is written before the browser closes.
+ * Submits a prepared claim on the shop's form and records the outcome (decision 20). A failure before
+ * the click leaves the claim drafted. Once submit is clicked, the claim is written as sent before the
+ * receipt is waited for, so stopping price-watch then cannot lead to a second send; the shop's
+ * reference is added when the receipt shows one, and a loud warning is printed when it does not.
  */
 async function submit(label: string, shop: Shop, prepared: PreparedClaim, buyer: Buyer, list: Watchlist, env: CliEnv): Promise<number> {
   const { form, receipt } = shop.claim;
@@ -267,10 +268,14 @@ async function submit(label: string, shop: Shop, prepared: PreparedClaim, buyer:
     const { claim } = prepared;
     claim.state = "sent";
     claim.sent = env.today;
-    if (submission.reference !== undefined) claim.reference = submission.reference;
     saveWatchlist(list, env.watchlistPath);
-    if (submission.reference !== undefined) {
-      env.print(`${label}: claim sent on ${env.today}; the shop's reference is ${submission.reference}.`);
+    env.print(`${label}: submitted; the claim is marked sent on ${env.today}. Waiting for the shop's receipt at ${receipt.selector}.`);
+
+    const reference = await readReference(driver, receipt);
+    if (reference !== undefined) {
+      claim.reference = reference;
+      saveWatchlist(list, env.watchlistPath);
+      env.print(`${label}: the shop's reference is ${reference}.`);
       return 0;
     }
     // After the click the shop may have the claim, but nothing proves it.

@@ -147,6 +147,8 @@ export interface FakePage {
   failAt?: "open" | "fill" | "click" | "visibleText";
   /** The message the failing step throws; "<step> failed" when left out. */
   error?: string;
+  /** Called while the receipt is being waited for: what the human would see if they stopped there. */
+  whileWaiting?: () => void;
 }
 
 /**
@@ -176,6 +178,7 @@ export function fakeDriver(page: FakePage = {}) {
     },
     async visibleText(selector) {
       step("visibleText", selector);
+      page.whileWaiting?.();
       return receipt.visible ? receipt.text : undefined;
     },
     async close() {

@@ -46,11 +46,13 @@ interface SendOptions {
   driver?: () => FormDriver;
   /** The environment variables; none when left out. */
   vars?: Record<string, string | undefined>;
+  /** The project directory, which holds watchlist.json; a new one when left out. */
+  dir?: string;
 }
 
 /** Runs `send claim shop-a A-1000001` on `today` against a fetch that gives every request `answer`. */
 async function sendClaim(today: string, answer: Answer, options: SendOptions = {}) {
-  const dir = tempDir("pw-claim-");
+  const dir = options.dir ?? tempDir("pw-claim-");
   const watchlistPath = join(dir, "watchlist.json");
   const start: Watchlist = { watches: [WATCH], purchases: [PURCHASE], claims: options.claims ?? [drafted] };
   writeFileSync(watchlistPath, `${JSON.stringify(start, null, 2)}\n`);
@@ -269,17 +271,40 @@ describe("send claim: the dry run", () => {
  * `send claim ... --confirm` on 12-05 at 309.00 to shop A with its kill switch off, with the human's
  * marker and the made-up buyer: ready to submit, through `driver`.
  */
-function confirmedSend(driver: () => FormDriver, vars: Record<string, string | undefined> = BUYER_VARS) {
+function confirmedSend(driver: () => FormDriver, vars: Record<string, string | undefined> = BUYER_VARS, dir?: string) {
   return sendClaim("2026-12-05", pageAt("€ 309.00"), {
     confirm: true,
     marker: true,
     shopsDir: shopsDirWithKillSwitchOff(),
     driver,
     vars,
+    dir,
   });
 }
 
 describe("send claim: a confirmed send submits the form", () => {
+  // Waiting for the receipt can take long. A human who stops price-watch then must not find the claim
+  // still drafted, or a retry would send it twice (decision 20).
+  it("records the claim as sent as soon as submit is clicked, before the receipt is read", async () => {
+    const dir = tempDir("pw-claim-");
+    let whileWaiting: Claim[] | undefined;
+    const fake = fakeDriver({
+      afterClick: shownReceipt("SA-123456"),
+      whileWaiting: () => {
+        whileWaiting = loadWatchlist(join(dir, "watchlist.json")).claims;
+      },
+    });
+    const { out, claims } = await confirmedSend(fake.factory, BUYER_VARS, dir);
+    expect(whileWaiting).toEqual([{ ...drafted, state: "sent", sent: "2026-12-05" }]);
+    expect(claims()).toEqual([{ ...drafted, state: "sent", sent: "2026-12-05", reference: "SA-123456" }]);
+    expect(out).toBe(
+      [
+        "shop-a order A-1000001: submitted; the claim is marked sent on 2026-12-05. Waiting for the shop's receipt at #thanks.",
+        "shop-a order A-1000001: the shop's reference is SA-123456.",
+      ].join("\n"),
+    );
+  });
+
   it("records the reference from the receipt once it is visible, and the claim becomes sent", async () => {
     const fake = fakeDriver({ afterClick: shownReceipt("SA-123456") });
     const { code, out, claims, hasMarker } = await confirmedSend(fake.factory);
@@ -365,6 +390,7 @@ describe("send claim: a receipt without a reference", () => {
     expect(out).not.toContain("SA-000000");
     expect(out).toBe(
       [
+        "shop-a order A-1000001: submitted; the claim is marked sent on 2026-12-05. Waiting for the shop's receipt at #thanks.",
         "WARNING: shop-a order A-1000001 was submitted, but no reference matching SA-[0-9]{6} could be read at #thanks.",
         "WARNING: the claim is marked sent on 2026-12-05 without a reference, so it is not sent twice.",
         "WARNING: check with the shop by hand that it has the claim.",
@@ -378,7 +404,7 @@ describe("send claim: a receipt without a reference", () => {
     const { code, out, claims } = await confirmedSend(fake.factory);
     expect(code).toBe(1);
     expect(claims()).toEqual([{ ...drafted, state: "sent", sent: "2026-12-05" }]);
-    expect(out).toMatch(/^WARNING: .*check with the shop by hand/s);
+    expect(out).toMatch(/\nWARNING: .*check with the shop by hand/s);
     expect(out).not.toContain("We will reply");
   });
 

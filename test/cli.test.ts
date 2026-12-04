@@ -1,13 +1,17 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CliEnv, main } from "../src/cli.ts";
-import { hasMarker, noFetch, shopsDirWithKillSwitchOff, tempDir, writeMarker } from "./helpers.ts";
+import { type FakeSmtp, SMTP_VARS, fakeSmtp, hasMarker, noFetch, shopsDirWithKillSwitchOff, tempDir, writeMarker } from "./helpers.ts";
 
 interface RunOptions {
   /** Create the human's marker in the temporary project directory first. */
   marker?: boolean;
   shopsDir?: string;
+  /** Environment variables; the made-up SMTP settings by default. */
+  vars?: Record<string, string | undefined>;
+  /** The SMTP transport; one that accepts every message by default. */
+  smtp?: FakeSmtp;
 }
 
 /** Runs one command in a temporary project directory. */
@@ -17,6 +21,7 @@ async function run(argv: string[], watches: unknown[] = [], options: RunOptions 
   if (watches.length > 0) writeFileSync(watchlistPath, JSON.stringify({ watches, claims: [] }));
   if (options.marker === true) writeMarker(dir);
   const lines: string[] = [];
+  const smtp = options.smtp ?? fakeSmtp();
   const env: CliEnv = {
     watchlistPath,
     shopsDir: options.shopsDir ?? "shops",
@@ -24,9 +29,12 @@ async function run(argv: string[], watches: unknown[] = [], options: RunOptions 
     today: "2026-12-03",
     print: (line) => lines.push(line),
     fetch: noFetch,
+    vars: options.vars ?? SMTP_VARS,
+    smtp: smtp.open,
   };
   const code = await main(argv, env);
-  return { code, out: lines.join("\n"), hasMarker: hasMarker(dir) };
+  const watchlist = () => JSON.parse(readFileSync(watchlistPath, "utf8")) as { watches: { product: string; state: string }[] };
+  return { code, out: lines.join("\n"), hasMarker: hasMarker(dir), smtp, watchlist };
 }
 
 const watch = { shop: "shop-a", product: "A-MON27", target_price: 299, state: "watching", added: "2026-12-01" };
@@ -189,20 +197,27 @@ describe("send alerts", () => {
     expect(out).toBe(NO_MARKER);
   });
 
+  // Changed under docs/prds/reviewed/watch-shop-a.md, plan item 6 (#13): the held watches are now
+  // listed as dry run after the kill-switch line (was the kill-switch line alone).
   it("holds a confirmed send back for a shop with dry_run: true, and keeps the marker", async () => {
-    const { code, out, hasMarker } = await run(["send", "alerts", "--confirm"], [dropped], { marker: true });
+    const { code, out, hasMarker, smtp, watchlist } = await run(["send", "alerts", "--confirm"], [dropped], { marker: true });
     expect(code).toBe(0);
-    expect(out).toBe(KILL_SWITCH);
+    expect(out).toBe([KILL_SWITCH, "Not sent (dry run), still dropped:", "  Shop A  A-MON27  289.00 (target 299.00)"].join("\n"));
     expect(hasMarker).toBe(true);
+    expect(smtp.opened).toEqual([]);
+    expect(watchlist().watches.map((w) => w.state)).toEqual(["dropped"]);
   });
 
-  it("deletes the marker on a confirmed send, and still says nothing was sent", async () => {
-    const { code, out, hasMarker } = await run(["send", "alerts", "--confirm"], [dropped], {
+  // Changed under docs/prds/reviewed/watch-shop-a.md, plan item 6 (#13): a confirmed send now sends
+  // the email and exits 0 (was: deletes the marker, says nothing was sent, exits 1, until item 6).
+  it("deletes the marker on a confirmed send, and sends the email", async () => {
+    const { code, out, hasMarker, smtp } = await run(["send", "alerts", "--confirm"], [dropped], {
       marker: true,
       shopsDir: shopsDirWithKillSwitchOff(),
     });
-    expect(code).toBe(1);
-    expect(out).toMatch(/nothing was sent/i);
+    expect(code).toBe(0);
+    expect(out).toMatch(/^Sent: 1 watch alerted\.$/m);
+    expect(smtp.messages).toHaveLength(1);
     expect(hasMarker).toBe(false);
   });
 
@@ -215,6 +230,185 @@ describe("send alerts", () => {
     expect(hasMarker).toBe(true);
   });
 });
+
+describe("send alerts: the email", () => {
+  const dropped = { ...watch, state: "dropped", last_checked: "2026-12-03", last_price: 289 };
+  const dropped2 = { ...dropped, product: "A-MON32", target_price: 450, last_price: 419.5 };
+
+  it("prints the email on a dry run, one line per dropped watch, and changes nothing", async () => {
+    const { code, out, smtp, watchlist } = await run(["send", "alerts"], [dropped, watch, dropped2]);
+    expect(code).toBe(0);
+    expect(out).toBe(
+      [
+        "To: $PRICE_WATCH_ALERT_TO",
+        "Subject: price-watch: 2 prices below target",
+        "",
+        "Shop A  A-MON27  289.00 (target 299.00)",
+        "Shop A  A-MON32  419.50 (target 450.00)",
+        "",
+        "Dry run: nothing was sent. A real send needs --confirm.",
+      ].join("\n"),
+    );
+    expect(out).not.toContain(SMTP_VARS.PRICE_WATCH_ALERT_TO);
+    expect(smtp.opened).toEqual([]);
+    expect(watchlist().watches.map((w) => w.state)).toEqual(["dropped", "watching", "dropped"]);
+  });
+
+  it("sends one message over SMTP on a confirmed send, then makes exactly those watches alerted", async () => {
+    const { code, out, smtp, watchlist } = await run(["send", "alerts", "--confirm"], [dropped, watch, dropped2], {
+      marker: true,
+      shopsDir: shopsDirWithKillSwitchOff(),
+    });
+    expect(code).toBe(0);
+    expect(smtp.opened).toEqual([
+      {
+        host: "smtp.example.invalid",
+        port: 587,
+        secure: false,
+        requireTLS: true,
+        auth: { user: "test-smtp-user", pass: "test-smtp-password" },
+      },
+    ]);
+    expect(smtp.messages).toEqual([
+      {
+        from: "buyer@example.invalid",
+        to: "buyer@example.invalid",
+        subject: "price-watch: 2 prices below target",
+        text: "Shop A  A-MON27  289.00 (target 299.00)\nShop A  A-MON32  419.50 (target 450.00)\n",
+      },
+    ]);
+    expect(out).toBe(
+      [
+        "To: $PRICE_WATCH_ALERT_TO",
+        "Subject: price-watch: 2 prices below target",
+        "",
+        "Shop A  A-MON27  289.00 (target 299.00)",
+        "Shop A  A-MON32  419.50 (target 450.00)",
+        "",
+        "Sent: 2 watches alerted.",
+      ].join("\n"),
+    );
+    expect(watchlist().watches.map((w) => w.state)).toEqual(["alerted", "watching", "alerted"]);
+  });
+
+  it("leaves out the watches of a dry_run: true shop, lists them as dry run, and keeps them dropped", async () => {
+    const shopB = { ...dropped, shop: "shop-b", product: "B-TV55", target_price: 600, last_price: 549 };
+    const { code, out, hasMarker, smtp, watchlist } = await run(["send", "alerts", "--confirm"], [dropped, shopB], {
+      marker: true,
+      shopsDir: shopsDirWithShopB(),
+    });
+    expect(code).toBe(0);
+    expect(smtp.messages.map((m) => m.text)).toEqual(["Shop B  B-TV55  549.00 (target 600.00)\n"]);
+    expect(out).toMatch(/^shop-a: dry_run is true in \S+shop-a\.yaml; nothing was sent\.$/m);
+    expect(out).toContain(["Not sent (dry run), still dropped:", "  Shop A  A-MON27  289.00 (target 299.00)"].join("\n"));
+    expect(out).not.toContain("Shop A  A-MON27  289.00 (target 299.00)\n\nSent");
+    expect(out).toMatch(/^Sent: 1 watch alerted\.$/m);
+    expect(watchlist().watches.map((w) => w.state)).toEqual(["dropped", "alerted"]);
+    expect(hasMarker).toBe(false);
+  });
+
+  it("changes no watch when the transport fails, and shows no credential in the error", async () => {
+    const failure = new Error(
+      `Invalid login for test-smtp-user: 535 rejected AHRlc3Qtc210cC11c2VyAHRlc3Qtc210cC1wYXNzd29yZA== ` +
+        `(test-smtp-password) for buyer@example.invalid`,
+    );
+    const { code, out, hasMarker, smtp, watchlist } = await run(["send", "alerts", "--confirm"], [dropped, dropped2], {
+      marker: true,
+      shopsDir: shopsDirWithKillSwitchOff(),
+      smtp: fakeSmtp(failure),
+    });
+    expect(code).toBe(1);
+    expect(smtp.messages).toHaveLength(1);
+    expect(watchlist().watches.map((w) => w.state)).toEqual(["dropped", "dropped"]);
+    expect(out).toMatch(/alert email not sent: Invalid login for \$PRICE_WATCH_SMTP_USER/);
+    expect(out).toMatch(/no watch changed/i);
+    for (const secret of ["test-smtp-user", "test-smtp-password", "buyer@example.invalid", "AHRlc3Qtc210cC11c2Vy"]) {
+      expect(out).not.toContain(secret);
+    }
+    expect(hasMarker).toBe(false); // a failed send does not restore it (D-4)
+  });
+
+  it("changes no watch when the server answers but rejects the recipient", async () => {
+    const rejecting: FakeSmtp = fakeSmtp();
+    const accept = rejecting.open;
+    rejecting.open = (options) => ({
+      sendMail: async (message) => {
+        await accept(options).sendMail(message);
+        return { accepted: [], rejected: [message.to] };
+      },
+    });
+    const { code, out, watchlist } = await run(["send", "alerts", "--confirm"], [dropped], {
+      marker: true,
+      shopsDir: shopsDirWithKillSwitchOff(),
+      smtp: rejecting,
+    });
+    expect(code).toBe(1);
+    expect(out).toContain("alert email not sent: the SMTP server did not accept $PRICE_WATCH_ALERT_TO");
+    expect(out).not.toContain("buyer@example.invalid");
+    expect(watchlist().watches.map((w) => w.state)).toEqual(["dropped"]);
+  });
+
+  it.each([
+    [{ PRICE_WATCH_SMTP_HOST: undefined }, "PRICE_WATCH_SMTP_HOST is not set"],
+    [{ PRICE_WATCH_ALERT_TO: "" }, "PRICE_WATCH_ALERT_TO is not set"],
+    [{ PRICE_WATCH_SMTP_HOST: undefined, PRICE_WATCH_ALERT_TO: undefined }, "PRICE_WATCH_SMTP_HOST and PRICE_WATCH_ALERT_TO are not set"],
+    [{ PRICE_WATCH_SMTP_PORT: "25x" }, "PRICE_WATCH_SMTP_PORT must be a port number from 1 to 65535"],
+    [{ PRICE_WATCH_SMTP_PORT: "70000" }, "PRICE_WATCH_SMTP_PORT must be a port number from 1 to 65535"],
+    [{ PRICE_WATCH_SMTP_PASS: undefined }, "PRICE_WATCH_SMTP_USER and PRICE_WATCH_SMTP_PASS must be set together"],
+  ])("refuses a confirmed send with %j before using up the marker", async (change, reason) => {
+    const { code, out, hasMarker, smtp, watchlist } = await run(["send", "alerts", "--confirm"], [dropped], {
+      marker: true,
+      shopsDir: shopsDirWithKillSwitchOff(),
+      vars: { ...SMTP_VARS, ...change },
+    });
+    expect(code).toBe(1);
+    expect(out).toBe(`${reason}; nothing was sent.`);
+    expect(hasMarker).toBe(true);
+    expect(smtp.opened).toEqual([]);
+    expect(watchlist().watches.map((w) => w.state)).toEqual(["dropped"]);
+  });
+
+  it("needs no SMTP settings when every dropped watch's shop is dry run", async () => {
+    const { code, hasMarker, smtp } = await run(["send", "alerts", "--confirm"], [dropped], { marker: true, vars: {} });
+    expect(code).toBe(0);
+    expect(hasMarker).toBe(true);
+    expect(smtp.opened).toEqual([]);
+  });
+
+  it("uses TLS from the start on port 465, a sender of its own, and no login when none is set", async () => {
+    const { PRICE_WATCH_SMTP_USER: _user, PRICE_WATCH_SMTP_PASS: _pass, ...noLogin } = SMTP_VARS;
+    const { code, smtp } = await run(["send", "alerts", "--confirm"], [dropped], {
+      marker: true,
+      shopsDir: shopsDirWithKillSwitchOff(),
+      vars: { ...noLogin, PRICE_WATCH_SMTP_PORT: "465", PRICE_WATCH_ALERT_FROM: "alerts@example.invalid" },
+    });
+    expect(code).toBe(0);
+    expect(smtp.opened).toEqual([{ host: "smtp.example.invalid", port: 465, secure: true, requireTLS: false }]);
+    expect(smtp.messages.map((m) => [m.from, m.to])).toEqual([["alerts@example.invalid", "buyer@example.invalid"]]);
+  });
+
+  it("uses port 587 when none is set", async () => {
+    const { PRICE_WATCH_SMTP_PORT: _port, ...noPort } = SMTP_VARS;
+    const { smtp } = await run(["send", "alerts", "--confirm"], [dropped], {
+      marker: true,
+      shopsDir: shopsDirWithKillSwitchOff(),
+      vars: noPort,
+    });
+    expect(smtp.opened.map((o) => o.port)).toEqual([587]);
+  });
+});
+
+/** A shops directory with shop A as it is (dry_run: true) and a shop B with dry_run: false. */
+function shopsDirWithShopB(): string {
+  const dir = tempDir("pw-shops-");
+  const text = readFileSync(join("shops", "shop-a.yaml"), "utf8");
+  writeFileSync(join(dir, "shop-a.yaml"), text);
+  writeFileSync(
+    join(dir, "shop-b.yaml"),
+    text.replace(/^name: shop-a$/m, "name: shop-b").replace(/^display_name: Shop A$/m, "display_name: Shop B").replace(/^dry_run: true/m, "dry_run: false"),
+  );
+  return dir;
+}
 
 describe("check and unknown commands", () => {
   it("check says nothing is due on an empty watchlist, and reads no page", async () => {

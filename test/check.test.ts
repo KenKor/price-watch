@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CliEnv, main } from "../src/cli.ts";
 import { CLAIM_STATES, type Watch, type Watchlist, loadWatchlist } from "../src/watchlist.ts";
+import { noSmtp } from "./helpers.ts";
 
 const PAGE = readFileSync("test/fixtures/shop-a-page.html", "utf8");
 const PRICE_329 = "€ 329.00";
@@ -64,6 +65,8 @@ function project(start: Partial<Watchlist>, shopsDir = "shops") {
           if (typeof answer === "string") return new Response(answer, { status: 200 });
           return new Response(answer.body ?? "", { status: answer.status });
         },
+        vars: {},
+        smtp: noSmtp,
       };
       const code = await main(["check"], env);
       return { code, out: lines.join("\n") };

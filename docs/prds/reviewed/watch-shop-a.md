@@ -469,6 +469,23 @@ target, and those watches then become `alerted`. A dry run prints the same email
 names are not decided here: plan item 6 fixes them and records them in this PRD. *Motivation:* one
 message per run, not one per product. Settings in env vars keep credentials out of the repo.
 
+*Fixed by plan item 6 (#13, 2026-12-04):* the variables a confirmed `send alerts` reads, at send time
+only (`src/alerts.ts`, `ALERT_VARS`):
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `PRICE_WATCH_SMTP_HOST` | yes | The SMTP server. |
+| `PRICE_WATCH_SMTP_PORT` | no, default `587` | `465` means TLS from the start; any other port uses STARTTLS. |
+| `PRICE_WATCH_SMTP_USER` | with `_PASS` | The SMTP login. When it is set, the connection must be TLS before the login is sent. |
+| `PRICE_WATCH_SMTP_PASS` | with `_USER` | The SMTP password. |
+| `PRICE_WATCH_ALERT_FROM` | no, default the recipient | The sender address. |
+| `PRICE_WATCH_ALERT_TO` | yes | The recipient. Output shows it as `$PRICE_WATCH_ALERT_TO`, never the address. |
+
+A missing or invalid variable refuses before the marker is used up. A dry run, and a confirmed send
+that the kill switch holds back entirely, read none of them. An error from the transport is printed
+with the login, the password (plain and base64, as SMTP AUTH sends them) and both addresses replaced
+by their variable names.
+
 ### 11. Claims sent by Playwright (decided)
 This adds the `playwright` dependency, plus a browser download (`npx playwright install chromium`).
 `send` fills `claim.form.fields`, clicks `submit`, reads `receipt.selector`, and requires a match
@@ -1055,7 +1072,7 @@ the claim drafts.
   with a temporary project directory. Each confirmed path still says that nothing was sent
   until items 6 and 8 land.
   - Assertion changes in `test/cli.test.ts`: the three `send` cases.
-- [ ] **6. The alert email** ([#13](https://github.com/KenKor/price-watch/issues/13)) (decisions 10, 21; needs 2a and 5; end to end after 2a). Add the
+- [x] **6. The alert email** ([#13](https://github.com/KenKor/price-watch/issues/13)) (decisions 10, 21; needs 2a and 5; end to end after 2a). Add the
   `nodemailer` dependency behind an injected transport, fix the SMTP env var names and record them in
   decision 10. A dry run prints the email with the recipient as `$PRICE_WATCH_ALERT_TO`. A confirmed
   send leaves out shops with `dry_run: true`, and `dropped` becomes `alerted` only after the

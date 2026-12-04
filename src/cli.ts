@@ -1,12 +1,15 @@
 // The price-watch command line: `due`, `check`, `bought`, `report`, `send alerts`, `send claim`.
+import nodemailer from "nodemailer";
+import { type AlertSettings, type Smtp, alertEmail, alertLine, deliver, printableEmail, readAlertSettings, redact } from "./alerts.ts";
 import { type Fetch, checkWatches } from "./check.ts";
 import { reportLines } from "./report.ts";
-import { guardedSend } from "./send.ts";
+import { MARKER, guardedSend } from "./send.ts";
 import {
   DEFAULT_SHOPS_DIR,
   type Shop,
   ShopError,
   checkEveryDays,
+  killSwitchOn,
   loadShops,
   productSelector,
   productUrl,
@@ -39,6 +42,10 @@ export interface CliEnv {
   print: (line: string) => void;
   /** Reads a shop's product page; tests inject one, so they never use the network. */
   fetch: Fetch;
+  /** Environment variables: the SMTP settings and the alert recipient (src/alerts.ts). */
+  vars: Record<string, string | undefined>;
+  /** Opens an SMTP transport; tests inject a fake, so they never use a mail server. */
+  smtp: Smtp;
 }
 
 /** How long `check` waits for one product page. */
@@ -100,7 +107,7 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
           for (const line of SEND_USAGE) env.print(line);
           return 2;
         }
-        return send.kind === "alerts" ? sendAlerts(send, env) : sendClaim(send, env);
+        return send.kind === "alerts" ? await sendAlerts(send, env) : sendClaim(send, env);
       }
     }
   } catch (error) {
@@ -114,9 +121,14 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
   return 2;
 }
 
-/** Every dropped watch, in one alert. The email is #13. */
-function sendAlerts(command: SendCommand & { kind: "alerts" }, env: CliEnv): number {
-  const dropped = loadWatchlist(env.watchlistPath).watches.filter((watch) => watch.state === "dropped");
+/**
+ * Every dropped watch, in one email (PRD watch-shop-a, "Send alerts"). A dry run prints it. A
+ * confirmed send leaves out the watches of shops whose kill switch is on, sends the rest in one
+ * message, and makes them `alerted` only once the SMTP server accepts it.
+ */
+async function sendAlerts(command: SendCommand & { kind: "alerts" }, env: CliEnv): Promise<number> {
+  const watchlist = loadWatchlist(env.watchlistPath);
+  const dropped = watchlist.watches.filter((watch) => watch.state === "dropped");
   if (dropped.length === 0) {
     env.print("no alerts pending");
     return 0;
@@ -128,7 +140,51 @@ function sendAlerts(command: SendCommand & { kind: "alerts" }, env: CliEnv): num
     env.print(`${watchWithoutShopFile(missing, env)}; nothing was sent.`);
     return 1;
   }
-  return runGuardedSend(command.confirm, names.map((name) => shops.get(name)!), env);
+  const shopOf = (watch: Watch) => shops.get(watch.shop)!;
+  const involved = names.map((name) => shops.get(name)!);
+  if (!command.confirm) {
+    for (const line of printableEmail(alertEmail(dropped, shopOf))) env.print(line);
+  }
+
+  // Read the settings before the guard, so a missing one refuses without using up the marker. A
+  // send that the kill switch holds back entirely needs none.
+  let settings: AlertSettings | undefined;
+  if (command.confirm && involved.some((shop) => !killSwitchOn(shop))) {
+    const read = readAlertSettings(env.vars);
+    if ("error" in read) {
+      env.print(`${read.error}; nothing was sent.`);
+      return 1;
+    }
+    settings = read;
+  }
+
+  const result = guardedSend({ confirm: command.confirm, projectDir: env.projectDir, shops: involved }, (cleared) => {
+    const included = dropped.filter((watch) => cleared.includes(shopOf(watch)));
+    const email = alertEmail(included, shopOf);
+    return { included, email, delivered: deliver(env.smtp, settings!, email) };
+  });
+  for (const line of result.lines) env.print(line);
+  const held = dropped.filter((watch) => killSwitchOn(shopOf(watch)));
+  if (command.confirm && held.length > 0) {
+    env.print("Not sent (dry run), still dropped:");
+    for (const watch of held) env.print(`  ${alertLine(watch, shopOf(watch))}`);
+  }
+  if (result.mode !== "confirmed") return result.mode === "dry-run" ? 0 : 1;
+
+  const { included, email, delivered } = result.sent!;
+  try {
+    await delivered;
+  } catch (error) {
+    const reason = redact(error instanceof Error ? error.message : String(error), env.vars);
+    env.print(`alert email not sent: ${reason}`);
+    env.print(`No watch changed. A retry needs a new marker, ${MARKER}.`);
+    return 1;
+  }
+  for (const watch of included) watch.state = "alerted";
+  saveWatchlist(watchlist, env.watchlistPath);
+  for (const line of printableEmail(email)) env.print(line);
+  env.print(`Sent: ${included.length} ${included.length === 1 ? "watch" : "watches"} alerted.`);
+  return 0;
 }
 
 /** One claim, for one approval. Finding and filling the claim is #14; submitting it is #15. */
@@ -363,6 +419,8 @@ function defaultEnv(): CliEnv {
     today: localDate(new Date()),
     print: (line) => console.log(line),
     fetch: (url) => fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }),
+    vars: process.env,
+    smtp: (options) => nodemailer.createTransport(options),
   };
 }
 

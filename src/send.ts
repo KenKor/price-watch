@@ -26,16 +26,18 @@ export interface SendOptions {
   shops: Shop[];
 }
 
-export interface SendResult {
+export interface SendResult<T = void> {
   mode: SendMode;
   /** What to tell the human about the guard's decision, one line each. */
   lines: string[];
+  /** What the channel returned, such as the promise of an SMTP send; set only when `mode` is `confirmed`. */
+  sent?: T;
 }
 
 /** Sends for the shops the guard cleared. Called at most once, after the marker is deleted. */
-export type Channel = (shops: Shop[]) => void;
+export type Channel<T = void> = (shops: Shop[]) => T;
 
-const REFUSED: SendResult = {
+const REFUSED: SendResult<never> = {
   mode: "refused",
   lines: [`no confirmation marker: create ${MARKER} to approve this one send`],
 };
@@ -46,7 +48,7 @@ const REFUSED: SendResult = {
  * not keep it: the human creates a new one to retry. Run every check that can refuse a send before
  * calling this, so a refusal never uses up the human's approval.
  */
-export function guardedSend(options: SendOptions, channel: Channel): SendResult {
+export function guardedSend<T = void>(options: SendOptions, channel: Channel<T>): SendResult<T> {
   if (!options.confirm) {
     return { mode: "dry-run", lines: ["Dry run: nothing was sent. A real send needs --confirm."] };
   }
@@ -64,6 +66,6 @@ export function guardedSend(options: SendOptions, channel: Channel): SendResult 
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return REFUSED;
     throw error;
   }
-  channel(cleared);
-  return { mode: "confirmed", lines };
+  const sent = channel(cleared);
+  return { mode: "confirmed", lines, sent };
 }

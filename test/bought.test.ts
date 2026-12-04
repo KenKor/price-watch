@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CliEnv, main } from "../src/cli.ts";
 import { type Purchase, type Watch, type Watchlist, loadWatchlist } from "../src/watchlist.ts";
-import { noFetch, tempDir } from "./helpers.ts";
+import { noFetch, noSmtp, tempDir } from "./helpers.ts";
 
 /** A shops directory with shop A and a copy of it named shop-b. */
 function shopsAandB(): string {
@@ -28,6 +28,8 @@ async function bought(args: string[], start?: Partial<Watchlist>, env: Partial<C
     today: "2026-11-25",
     print,
     fetch: noFetch,
+    vars: {},
+    smtp: noSmtp,
     ...env,
   });
   return { code, out: lines.join("\n"), list: () => loadWatchlist(watchlistPath), watchlistPath, written };
@@ -98,6 +100,8 @@ describe("bought", () => {
       today: "2026-11-25",
       print: (l) => lines.push(l),
       fetch: noFetch,
+      vars: {},
+      smtp: noSmtp,
     });
     expect(code).toBe(2);
     expect(lines.join("\n")).toMatch(/usage: price-watch <.*\bbought <shop> <product> --paid <price> --order <n>/);

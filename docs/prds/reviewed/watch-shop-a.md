@@ -186,9 +186,10 @@ each due watch through an injected `fetch` (added to `CliEnv`; tests never use t
 3. **Any other failure leaves the watch `stale`** and records no price. That covers a network error,
    a non-2xx response, no element matching `price.selector`, price text that is not a price
    (decision 14), the wrong currency, and a page where `product_when` does not match
-   (`page is not for A-MON28`, D-3). A product that has left a fixed-URL shop's page stays `stale`
-   with that reason on every run and in the report's `Stale watches:`, until the person sets it
-   `gone` by hand in `watchlist.json`.
+   (`page is not for A-MON28`, D-3). A product that has left a fixed-URL shop's page stays `stale`,
+   with that reason in `check`'s output on every run, and stays listed in the report's
+   `Stale watches:` with its last good check date (the watchlist keeps no reason), until the person
+   sets it `gone` by hand in `watchlist.json`.
    `last_checked` and `last_price` stay unchanged, so `last_checked` means the last good check, and
    the report shows it (decision 1). A stale watch stays due, so the next run tries again.
 4. The page is untrusted content. `check` reads exactly three things: the text of the first element
@@ -856,8 +857,8 @@ Walk sheet, as walked:
       product"), and the product match becomes one of the three things read from the untrusted page. A product
       that is really gone from a fixed-URL shop stays `stale`, and is due on every run, until the
       person retires it.
-    - *Failure mode:* loud. The wrong product shows as `stale` with a reason in `check` and in the
-      report. If shop A later drops `data-sku`, every watch goes `stale`, and the contract test
+    - *Failure mode:* loud. The wrong product shows as `stale` with a reason in `check`, and under
+      `Stale watches:` in the report. If shop A later drops `data-sku`, every watch goes `stale`, and the contract test
       against a fresh recording fails first. Nothing on a fixed-URL shop becomes `gone` by itself.
     - *What degrades:* nothing silently. *What still works:* everything, and a future shop with
       per-product URLs uses `{{ product }}` instead.
@@ -1037,7 +1038,7 @@ the claim drafts.
   price paid, and print which. Keep an existing watch's target and report a differing `--target` as
   not applied. Record the purchase for a `gone` watch and warn. Print the last claimable date. Tests
   cover each message, and that a purchase is recorded in every case.
-- [ ] **4. `report`** ([#11](https://github.com/KenKor/price-watch/issues/11)) (decisions 1, 3; needs 2a's watchlist model, #7). Show the 3-day claims list (`REPORT_DAYS = 3`, today
+- [x] **4. `report`** ([#11](https://github.com/KenKor/price-watch/issues/11)) (decisions 1, 3; needs 2a's watchlist model, #7). Show the 3-day claims list (`REPORT_DAYS = 3`, today
   included), stale watches with their last good check, and the unclaimed-purchase count. Tests cover
   the boundaries: claimable until today, today + 2 (both listed), and today + 3 (not listed).
   The `Window closed, not sent:` section is item 10.

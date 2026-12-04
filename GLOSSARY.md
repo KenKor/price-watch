@@ -106,8 +106,8 @@ What the shop did with a sent claim, or that its window closed unsent: refunded,
 The person records it.
 
 **Report**:
-The person's overview of what needs attention: claims whose price-protection window closes soon and
-stale watches.
+The person's overview of what needs attention: drafted claims whose price-protection window closes
+soon or has closed unsent, stale watches, and purchases in their window without a claim.
 
 ### Sending
 

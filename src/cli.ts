@@ -1,4 +1,5 @@
-// The price-watch command line: `due`, `check`, `bought`, `send alerts`, `send claim`.
+// The price-watch command line: `due`, `check`, `bought`, `report`, `send alerts`, `send claim`.
+import { reportLines } from "./report.ts";
 import { guardedSend } from "./send.ts";
 import { DEFAULT_SHOPS_DIR, type Shop, ShopError, checkEveryDays, loadShops } from "./shop.ts";
 import {
@@ -29,7 +30,7 @@ export interface CliEnv {
 const BOUGHT_ARGS = "<shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD] [--target <price>]";
 
 const USAGE =
-  `usage: price-watch <due | check | bought ${BOUGHT_ARGS} | ` +
+  `usage: price-watch <due | check | bought ${BOUGHT_ARGS} | report | ` +
   "send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>";
 
 const SEND_USAGE = [
@@ -74,6 +75,8 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
       case "check":
         env.print("check is not implemented yet.");
         return 1;
+      case "report":
+        return report(env);
       case "send": {
         const send = parseSend(args);
         if (send.kind === "refused") {
@@ -282,6 +285,21 @@ function parsePrice(text: string): number | undefined {
 
 function formatPrice(price: number): string {
   return formatCents(toCents(price));
+}
+
+/** Prints the report. Reads the watchlist and the shop files; writes nothing, sends nothing. */
+function report(env: CliEnv): number {
+  const watchlist = loadWatchlist(env.watchlistPath);
+  const shops = shopsByName(env);
+  // Every purchase's window comes from its shop file.
+  for (const purchase of watchlist.purchases) {
+    if (!shops.has(purchase.shop)) {
+      env.print(`${env.watchlistPath}: a purchase names shop "${purchase.shop}", which has no shop file in ${env.shopsDir}/`);
+      return 1;
+    }
+  }
+  for (const line of reportLines(watchlist, (name) => shops.get(name)!, env.today)) env.print(line);
+  return 0;
 }
 
 function defaultEnv(): CliEnv {

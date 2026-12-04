@@ -1105,6 +1105,10 @@ the claim drafts.
   reference and a warning; on a failure before the click, leave it `drafted`. The human tries it
   against `npm run site` with `dry_run` still true for shop A, then with a local, uncommitted
   `dry_run: false` against the demo only.
+  - Assertion change in `test/cli.test.ts`: "sends nothing with --confirm either, because no channel
+    sends yet" (exit 1, nothing was sent) becomes "submits the claim with --confirm, and uses up the
+    marker" (exit 0, the shop's reference printed): item 5's placeholder lasted until item 8. (Added
+    by #15's PR, for the user to confirm.)
 - [ ] **9. Flip shop A to `dry_run: false`** ([#16](https://github.com/KenKor/price-watch/issues/16)) (decision 21; human only, separately approved; needs 6
   and 8 tried by the human against the demo). This turns on both alerts and claims for shop A.
 - [x] **10. Drafted claims past their window** ([#17](https://github.com/KenKor/price-watch/issues/17)) (D-1; needs 4). Add the report section `Window

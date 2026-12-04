@@ -23,16 +23,25 @@ export function reportLines(
     ]),
   );
   const horizon = addDays(today, REPORT_DAYS - 1);
-  const closingSoon = list.claims
+  const drafted = list.claims
     .filter((claim) => claim.state === "drafted")
-    .map((claim) => ({ claim, ...purchases.get(purchaseKey(claim))! }))
-    .filter(({ until }) => today <= until && until <= horizon);
+    .map((claim) => ({ claim, ...purchases.get(purchaseKey(claim))! }));
+  const closingSoon = drafted.filter(({ until }) => today <= until && until <= horizon);
+  // A drafted claim past its window stays listed until the person sets its state by hand
+  // (PRD watch-shop-a, D-1).
+  const windowClosed = drafted.filter(({ until }) => today > until);
 
-  const lines = [`${today} report`, `Claims closing within ${REPORT_DAYS} days:`];
-  if (closingSoon.length === 0) lines.push("  none");
-  for (const { claim, purchase, until } of closingSoon) {
-    const drafted = claim.drafted === undefined ? "" : `  drafted ${claim.drafted}`;
-    lines.push(`  ${purchase.shop}  ${purchase.product}  order ${purchase.order_number}${drafted}  claimable until ${until}`);
+  const lines = [`${today} report`];
+  for (const [heading, entries] of [
+    [`Claims closing within ${REPORT_DAYS} days:`, closingSoon],
+    ["Window closed, not sent:", windowClosed],
+  ] as const) {
+    lines.push(heading);
+    if (entries.length === 0) lines.push("  none");
+    for (const { claim, purchase, until } of entries) {
+      const draftedOn = claim.drafted === undefined ? "" : `  drafted ${claim.drafted}`;
+      lines.push(`  ${purchase.shop}  ${purchase.product}  order ${purchase.order_number}${draftedOn}  claimable until ${until}`);
+    }
   }
   const stale = list.watches.filter((watch) => watch.state === "stale");
   lines.push("Stale watches:");

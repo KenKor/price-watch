@@ -1,18 +1,32 @@
-// The price-watch command line: `due`, `check`, `report`, `send alerts`, `send claim`.
+// The price-watch command line: `due`, `check`, `bought`, `report`, `send alerts`, `send claim`.
 import { type Fetch, checkWatches } from "./check.ts";
 import { type PreparedClaim, prepareClaim } from "./claim.ts";
 import { reportLines } from "./report.ts";
 import { guardedSend } from "./send.ts";
-import { DEFAULT_SHOPS_DIR, type Shop, ShopError, checkEveryDays, loadShops } from "./shop.ts";
+import {
+  DEFAULT_SHOPS_DIR,
+  type Shop,
+  ShopError,
+  checkEveryDays,
+  loadShops,
+  productSelector,
+  productUrl,
+} from "./shop.ts";
 import {
   DEFAULT_WATCHLIST_PATH,
+  type CalendarDate,
+  type Purchase,
   type Watch,
   type Watchlist,
   WatchlistError,
   dueWatches,
   formatCents,
+  isCalendarDate,
+  lastClaimable,
   loadWatchlist,
+  purchaseKey,
   saveWatchlist,
+  toCents,
 } from "./watchlist.ts";
 
 export interface CliEnv {
@@ -31,7 +45,11 @@ export interface CliEnv {
 /** How long `check` waits for one product page. */
 const FETCH_TIMEOUT_MS = 30_000;
 
-const USAGE = "usage: price-watch <due | check | report | send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>";
+const BOUGHT_ARGS = "<shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD] [--target <price>]";
+
+const USAGE =
+  `usage: price-watch <due | check | bought ${BOUGHT_ARGS} | report | ` +
+  "send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>";
 
 const SEND_USAGE = [
   "usage: price-watch send alerts [--confirm]",
@@ -70,6 +88,8 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
     switch (command) {
       case "due":
         return due(env);
+      case "bought":
+        return bought(args, env);
       case "check":
         return await check(env);
       case "report":
@@ -193,6 +213,133 @@ function due(env: CliEnv): number {
     env.print(`  ${watch.shop}  ${watch.product}  target ${watch.target_price}  (${last})`);
   }
   return 0;
+}
+
+const BOUGHT_USAGE = `usage: price-watch bought ${BOUGHT_ARGS}`;
+const BOUGHT_FLAGS = ["--paid", "--order", "--date", "--target"] as const;
+type BoughtFlag = (typeof BOUGHT_FLAGS)[number];
+
+/** One purchase to record, read from the command line. */
+interface BoughtCommand {
+  purchase: Purchase;
+  /** The target of a watch `bought` creates; undefined when no --target was given. */
+  target: number | undefined;
+}
+
+/**
+ * `bought`: records a purchase and makes sure a watch will check it for price protection. Creates a
+ * watch when none exists; never creates a second one or changes an existing watch's target.
+ */
+function bought(args: string[], env: CliEnv): number {
+  const parsed = parseBought(args, env.today);
+  if ("refused" in parsed) {
+    refuseBought(env, parsed.refused);
+    if (!parsed.malformed) return 1;
+    env.print(BOUGHT_USAGE);
+    return 2;
+  }
+  const { purchase, target } = parsed;
+  const shop = shopsByName(env).get(purchase.shop);
+  if (shop === undefined) return refuseBought(env, `no shop file for "${purchase.shop}" in ${env.shopsDir}/`);
+  try {
+    // The shop file's own rule for which products its pages can name; `check` applies it too.
+    productUrl(shop, purchase.product);
+    productSelector(shop, purchase.product);
+  } catch (error) {
+    if (error instanceof ShopError) return refuseBought(env, error.message);
+    throw error;
+  }
+
+  const watchlist = loadWatchlist(env.watchlistPath);
+  if (watchlist.purchases.some((p) => purchaseKey(p) === purchaseKey(purchase))) {
+    return refuseBought(env, `a purchase with ${purchase.shop} order number ${purchase.order_number} already exists`);
+  }
+  watchlist.purchases.push(purchase);
+  const lines = [`purchase ${purchase.order_number} recorded; claimable until ${lastClaimable(purchase, shop)}`];
+  const { product } = purchase;
+  const existing = watchlist.watches.find((w) => w.shop === purchase.shop && w.product === product);
+  if (existing === undefined) {
+    const target_price = target ?? purchase.paid_price;
+    watchlist.watches.push({ shop: purchase.shop, product, target_price, state: "watching", added: env.today });
+    const why = target === undefined ? " (the price paid; no --target given)" : "";
+    lines.push(`watch created with target ${formatPrice(target_price)}${why}`);
+  } else {
+    if (target !== undefined && toCents(target) !== toCents(existing.target_price)) {
+      lines.push(
+        `watch for ${product} exists with target ${formatPrice(existing.target_price)}; ` +
+          `--target ${formatPrice(target)} not applied`,
+      );
+    }
+    if (existing.state === "gone") {
+      lines.push(`watch for ${product} is gone; this purchase will not be checked for price protection`);
+    }
+  }
+  saveWatchlist(watchlist, env.watchlistPath);
+  for (const line of lines) env.print(line);
+  return 0;
+}
+
+/**
+ * Reads `bought <shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD] [--target <price>]`,
+ * with `today` as the date when --date is left out. Returns why the arguments were refused instead;
+ * `malformed` when their shape is wrong (usage is printed), not just a value.
+ */
+function parseBought(args: string[], today: CalendarDate): BoughtCommand | { refused: string; malformed: boolean } {
+  const malformed = (refused: string) => ({ refused, malformed: true });
+  const positionals: string[] = [];
+  const flags = new Map<BoughtFlag, string>();
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (!arg.startsWith("--")) {
+      positionals.push(arg);
+      continue;
+    }
+    if (!(BOUGHT_FLAGS as readonly string[]).includes(arg)) return malformed(`unknown flag ${arg}`);
+    const flag = arg as BoughtFlag;
+    if (flags.has(flag)) return malformed(`${flag} is given twice`);
+    const value = args[i + 1];
+    if (value === undefined || value === "" || value.startsWith("--")) return malformed(`${flag} needs a value`);
+    flags.set(flag, value);
+    i++;
+  }
+  if (positionals.length !== 2) return malformed(`needs <shop> <product>, got ${positionals.length} of them`);
+  const [shop, product] = positionals;
+  if (shop === "") return malformed("<shop> is empty");
+  if (product === "") return malformed("<product> is empty");
+  const order_number = flags.get("--order");
+  const paidText = flags.get("--paid");
+  if (order_number === undefined) return malformed("--order is required");
+  if (paidText === undefined) return malformed("--paid is required");
+
+  const notAPrice = (flag: BoughtFlag, text: string) => ({
+    refused: `${flag} must be a price, such as 329.00, got ${JSON.stringify(text)}`,
+    malformed: false,
+  });
+  const paid_price = parsePrice(paidText);
+  if (paid_price === undefined) return notAPrice("--paid", paidText);
+  const targetText = flags.get("--target");
+  const target = targetText === undefined ? undefined : parsePrice(targetText);
+  if (targetText !== undefined && target === undefined) return notAPrice("--target", targetText);
+  const date = flags.get("--date") ?? today;
+  if (!isCalendarDate(date)) {
+    return { refused: `--date must be a calendar date, YYYY-MM-DD, got ${JSON.stringify(date)}`, malformed: false };
+  }
+  return { purchase: { shop, product, date, paid_price, order_number }, target };
+}
+
+/** Prints why `bought` refused and that nothing was recorded; returns exit code 1. */
+function refuseBought(env: CliEnv, reason: string): number {
+  env.print(`bought: ${reason}; nothing was recorded.`);
+  return 1;
+}
+
+/** A price typed on the command line, 0 or more with at most two decimals: "329", "329.00". */
+function parsePrice(text: string): number | undefined {
+  return /^\d+(\.\d{1,2})?$/.test(text) ? Number(text) : undefined;
+}
+
+function formatPrice(price: number): string {
+  return formatCents(toCents(price));
 }
 
 /** Prints the report. Reads the watchlist and the shop files; writes nothing, sends nothing. */

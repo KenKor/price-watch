@@ -1,90 +1,92 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { guardedSend } from "../src/send.ts";
-import { loadShops, parseShop, type Shop } from "../src/shop.ts";
+import { guardedSend, type SendOptions } from "../src/send.ts";
+import { loadShops, type Shop } from "../src/shop.ts";
+import { hasMarker, shopA, shopsDirWithKillSwitchOff, tempDir, writeMarker } from "./helpers.ts";
 
 /** A temporary project directory, with the human's marker when `marker` is true. */
-function project(marker: boolean) {
-  const dir = mkdtempSync(join(tmpdir(), "pw-send-"));
-  const markerPath = join(dir, ".price-watch", "confirmed");
-  if (marker) {
-    mkdirSync(join(dir, ".price-watch"));
-    writeFileSync(markerPath, "");
-  }
-  return { dir, hasMarker: () => existsSync(markerPath) };
+function project(marker: boolean): string {
+  const dir = tempDir("pw-send-");
+  if (marker) writeMarker(dir);
+  return dir;
 }
 
-/** Shop A as loaded from shops/, with its kill switch on. */
-const shopA = loadShops("shops").find((s) => s.name === "shop-a")!;
+/** Shop A with its kill switch off. */
+function shopAKillSwitchOff(): Shop {
+  return loadShops(shopsDirWithKillSwitchOff())[0]!;
+}
 
-/** A shop with its kill switch off, built from shop A's file. */
-function liveShop(name: string): Shop {
-  const text = readFileSync(join("shops", "shop-a.yaml"), "utf8")
-    .replace("name: shop-a", `name: ${name}`)
-    .replace(/^dry_run: true/m, "dry_run: false");
-  return parseShop(`${name}.yaml`, text);
+/** Runs the guard with a channel that records the shops it was called for and whether the marker was still there. */
+function send(options: SendOptions) {
+  const calls: { shops: Shop[]; markerThere: boolean }[] = [];
+  const result = guardedSend(options, (shops) => {
+    calls.push({ shops, markerThere: hasMarker(options.projectDir) });
+  });
+  return { ...result, calls };
 }
 
 describe("guardedSend", () => {
-  it("runs a dry run without --confirm and leaves the marker in place", () => {
-    const p = project(true);
-    const result = guardedSend({ confirm: false, projectDir: p.dir, shops: [liveShop("shop-b")] });
+  it("runs a dry run without --confirm, never calls the channel, and leaves the marker in place", () => {
+    const dir = project(true);
+    const result = send({ confirm: false, projectDir: dir, shops: [shopAKillSwitchOff()] });
     expect(result.mode).toBe("dry-run");
-    expect(result.live).toEqual([]);
     expect(result.lines.join("\n")).toMatch(/dry run: nothing was sent/i);
-    expect(p.hasMarker()).toBe(true);
+    expect(result.calls).toEqual([]);
+    expect(hasMarker(dir)).toBe(true);
   });
 
   it("refuses a confirmed send without the marker", () => {
-    const p = project(false);
-    const result = guardedSend({ confirm: true, projectDir: p.dir, shops: [liveShop("shop-b")] });
+    const result = send({ confirm: true, projectDir: project(false), shops: [shopAKillSwitchOff()] });
     expect(result.mode).toBe("refused");
-    expect(result.live).toEqual([]);
-    expect(result.lines).toEqual([
-      "no confirmation marker: create .price-watch/confirmed to approve this one send",
-    ]);
+    expect(result.lines).toEqual(["no confirmation marker: create .price-watch/confirmed to approve this one send"]);
+    expect(result.calls).toEqual([]);
   });
 
   it("refuses a confirmed send without the marker even when the kill switch is on", () => {
-    const p = project(false);
-    const result = guardedSend({ confirm: true, projectDir: p.dir, shops: [shopA] });
+    const result = send({ confirm: true, projectDir: project(false), shops: [shopA()] });
     expect(result.mode).toBe("refused");
   });
 
   it("turns a confirmed send for a shop with dry_run: true into a dry run, and keeps the marker", () => {
-    const p = project(true);
-    const result = guardedSend({ confirm: true, projectDir: p.dir, shops: [shopA] });
+    const dir = project(true);
+    const result = send({ confirm: true, projectDir: dir, shops: [shopA()] });
     expect(result.mode).toBe("dry-run");
-    expect(result.live).toEqual([]);
     expect(result.lines).toEqual(["shop-a: dry_run is true in shops/shop-a.yaml; nothing was sent."]);
-    expect(p.hasMarker()).toBe(true);
+    expect(result.calls).toEqual([]);
+    expect(hasMarker(dir)).toBe(true);
   });
 
-  it("lets a confirmed send through for a shop with dry_run: false, and deletes the marker", () => {
-    const p = project(true);
-    const shopB = liveShop("shop-b");
-    const result = guardedSend({ confirm: true, projectDir: p.dir, shops: [shopB] });
+  it("deletes the marker, then calls the channel, for a shop with dry_run: false", () => {
+    const dir = project(true);
+    const shop = shopAKillSwitchOff();
+    const result = send({ confirm: true, projectDir: dir, shops: [shop] });
     expect(result.mode).toBe("confirmed");
-    expect(result.live).toEqual([shopB]);
-    expect(p.hasMarker()).toBe(false);
+    expect(result.calls).toEqual([{ shops: [shop], markerThere: false }]);
+    expect(hasMarker(dir)).toBe(false);
   });
 
-  it("holds back only the shops whose kill switch is on", () => {
-    const p = project(true);
-    const shopB = liveShop("shop-b");
-    const result = guardedSend({ confirm: true, projectDir: p.dir, shops: [shopA, shopB] });
+  it("calls the channel only for the shops whose kill switch is off", () => {
+    const dir = project(true);
+    const off = { ...shopAKillSwitchOff(), name: "shop-b" };
+    const result = send({ confirm: true, projectDir: dir, shops: [shopA(), off] });
     expect(result.mode).toBe("confirmed");
-    expect(result.live).toEqual([shopB]);
     expect(result.lines).toEqual(["shop-a: dry_run is true in shops/shop-a.yaml; nothing was sent."]);
-    expect(p.hasMarker()).toBe(false);
+    expect(result.calls.map((call) => call.shops)).toEqual([[off]]);
+  });
+
+  it("does not restore the marker when the send fails", () => {
+    const dir = project(true);
+    const options = { confirm: true, projectDir: dir, shops: [shopAKillSwitchOff()] };
+    expect(() =>
+      guardedSend(options, () => {
+        throw new Error("transport refused the message");
+      }),
+    ).toThrow("transport refused the message");
+    expect(hasMarker(dir)).toBe(false);
   });
 
   it("needs a new marker for the next confirmed send", () => {
-    const p = project(true);
-    const options = { confirm: true, projectDir: p.dir, shops: [liveShop("shop-b")] };
-    expect(guardedSend(options).mode).toBe("confirmed");
-    expect(guardedSend(options).mode).toBe("refused");
+    const options = { confirm: true, projectDir: project(true), shops: [shopAKillSwitchOff()] };
+    expect(send(options).mode).toBe("confirmed");
+    expect(send(options).mode).toBe("refused");
   });
 });

@@ -74,7 +74,7 @@ const SHOP_FILES = new WeakMap<Shop, string>();
  * Whether the shop's kill switch is on (decision 21): `dry_run: true` in its shop file makes every
  * send for the shop a dry run, even a confirmed one. A shop file without `dry_run` has it off.
  */
-export function isDryRun(shop: Shop): boolean {
+export function killSwitchOn(shop: Shop): boolean {
   return shop.dry_run === true;
 }
 

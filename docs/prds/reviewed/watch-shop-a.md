@@ -1004,7 +1004,7 @@ that mention a send through files (`--body-file`, `git commit -F`; see
 page, through the watch states, written to the watchlist, against the recorded page. Item 2b adds
 the claim drafts.
 
-- [ ] **2a. `check` through the product page, to watch states** ([#7](https://github.com/KenKor/price-watch/issues/7), [#8](https://github.com/KenKor/price-watch/issues/8), [#9](https://github.com/KenKor/price-watch/issues/9)) (decisions 3, 4, 6, 7, 8, 9, 14;
+- [x] **2a. `check` through the product page, to watch states** ([#7](https://github.com/KenKor/price-watch/issues/7), [#8](https://github.com/KenKor/price-watch/issues/8), [#9](https://github.com/KenKor/price-watch/issues/9)) (decisions 3, 4, 6, 7, 8, 9, 14;
   D-3).
   - Watchlist model in `src/watchlist.ts`: add the `purchases` list and validate it; make `Claim`
     refer to its purchase by `(shop, order_number)`, without `purchase` or `product`; reject the old
@@ -1029,7 +1029,7 @@ the claim drafts.
     (`1.299,00`, `from € 289.00`), a price in another currency (`$ 289.00`), a missing `#price`,
     the fixed-URL 404 (`stale`, never `gone`) and the wrong-product case (`page is not for A-MON28`),
     and the untrusted-content test.
-- [ ] **2b. Price-protection drafts in `check`** ([#9](https://github.com/KenKor/price-watch/issues/9)) (decisions 2, 3, 9, 18; needs 2a). Draft a claim for
+- [x] **2b. Price-protection drafts in `check`** ([#9](https://github.com/KenKor/price-watch/issues/9)) (decisions 2, 3, 9, 18; needs 2a). Draft a claim for
   every purchase with an open window, no claim in any state, and `toCents(p) < toCents(paid_price)`,
   on in-stock readings only. Cover the worked example's claim column, the window's last day and the
   day after, a price equal to the price paid, and a second drop after a claim exists.

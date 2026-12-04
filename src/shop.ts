@@ -191,6 +191,11 @@ export function productSelector(shop: Shop, product: string): string | undefined
   return template === undefined ? undefined : fillProduct(template, product, (p) => p);
 }
 
+/** Whether `price.url` names the product, so its page belongs to one product and not to the whole shop. */
+export function urlNamesProduct(shop: Shop): boolean {
+  return hasProductPlaceholder(shop.price.url);
+}
+
 function fillProduct(template: string, product: string, encode: (product: string) => string): string {
   if (/["\\]/.test(product)) {
     throw new ShopError(`refusing product ${JSON.stringify(product)}: a product cannot contain " or \\`);

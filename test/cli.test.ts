@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CliEnv, main } from "../src/cli.ts";
-import { hasMarker, shopsDirWithKillSwitchOff, tempDir, writeMarker } from "./helpers.ts";
+import { hasMarker, noFetch, shopsDirWithKillSwitchOff, tempDir, writeMarker } from "./helpers.ts";
 
 interface RunOptions {
   /** Create the human's marker in the temporary project directory first. */
@@ -23,6 +23,7 @@ async function run(argv: string[], watches: unknown[] = [], options: RunOptions 
     projectDir: dir,
     today: "2026-12-03",
     print: (line) => lines.push(line),
+    fetch: noFetch,
   };
   const code = await main(argv, env);
   return { code, out: lines.join("\n"), hasMarker: hasMarker(dir) };
@@ -216,10 +217,16 @@ describe("send alerts", () => {
 });
 
 describe("check and unknown commands", () => {
-  it("says check is not implemented yet", async () => {
+  it("check says nothing is due on an empty watchlist, and reads no page", async () => {
     const { code, out } = await run(["check"]);
+    expect(code).toBe(0);
+    expect(out).toMatch(/nothing is due/);
+  });
+
+  it("check fails clearly on a watch for a shop without a shop file", async () => {
+    const { code, out } = await run(["check"], [{ ...watch, shop: "shop-z" }]);
     expect(code).toBe(1);
-    expect(out).toMatch(/not implemented yet/);
+    expect(out).toMatch(/shop-z/);
   });
 
   it("prints usage for an unknown command", async () => {

@@ -1033,7 +1033,7 @@ the claim drafts.
   every purchase with an open window, no claim in any state, and `toCents(p) < toCents(paid_price)`,
   on in-stock readings only. Cover the worked example's claim column, the window's last day and the
   day after, a price equal to the price paid, and a second drop after a claim exists.
-- [ ] **3. `bought`** ([#10](https://github.com/KenKor/price-watch/issues/10)) (decision 5; D-2; needs 2a's watchlist model, #7). Parse and validate the arguments, including the
+- [x] **3. `bought`** ([#10](https://github.com/KenKor/price-watch/issues/10)) (decision 5; D-2; needs 2a's watchlist model, #7). Parse and validate the arguments, including the
   optional `--target`. Refuse a duplicate order number. Create the watch with `--target`, else the
   price paid, and print which. Keep an existing watch's target and report a differing `--target` as
   not applied. Record the purchase for a `gone` watch and warn. Print the last claimable date. Tests

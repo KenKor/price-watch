@@ -1,7 +1,18 @@
-// The price-watch command line: `due`, `check`, `send alerts`, `send claim`.
+// The price-watch command line: `due`, `check`, `bought`, `send alerts`, `send claim`.
 import { guardedSend } from "./send.ts";
 import { DEFAULT_SHOPS_DIR, type Shop, ShopError, checkEveryDays, loadShops } from "./shop.ts";
-import { DEFAULT_WATCHLIST_PATH, WatchlistError, dueWatches, loadWatchlist } from "./watchlist.ts";
+import {
+  DEFAULT_WATCHLIST_PATH,
+  type Purchase,
+  WatchlistError,
+  dueWatches,
+  formatCents,
+  isCalendarDate,
+  lastClaimable,
+  loadWatchlist,
+  saveWatchlist,
+  toCents,
+} from "./watchlist.ts";
 
 export interface CliEnv {
   watchlistPath: string;
@@ -14,7 +25,11 @@ export interface CliEnv {
   print: (line: string) => void;
 }
 
-const USAGE = "usage: price-watch <due | check | send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>";
+const BOUGHT_ARGS = "<shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD] [--target <price>]";
+
+const USAGE =
+  `usage: price-watch <due | check | bought ${BOUGHT_ARGS} | ` +
+  "send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>";
 
 const SEND_USAGE = [
   "usage: price-watch send alerts [--confirm]",
@@ -53,6 +68,8 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
     switch (command) {
       case "due":
         return due(env);
+      case "bought":
+        return bought(args, env);
       case "check":
         env.print("check is not implemented yet.");
         return 1;
@@ -145,6 +162,108 @@ function due(env: CliEnv): number {
     env.print(`  ${watch.shop}  ${watch.product}  target ${watch.target_price}  (${last})`);
   }
   return 0;
+}
+
+const BOUGHT_USAGE = `usage: price-watch bought ${BOUGHT_ARGS}`;
+const BOUGHT_FLAGS = ["--paid", "--order", "--date", "--target"] as const;
+type BoughtFlag = (typeof BOUGHT_FLAGS)[number];
+
+/**
+ * `bought`: records a purchase and makes sure a watch will check it for price protection. Creates a
+ * watch when none exists; never creates a second one or changes an existing watch's target.
+ */
+function bought(args: string[], env: CliEnv): number {
+  const parsed = parseBoughtArgs(args);
+  if (typeof parsed === "string") {
+    refuse(env, parsed);
+    env.print(BOUGHT_USAGE);
+    return 2;
+  }
+  const { shopName, product, flags } = parsed;
+  const shop = loadShops(env.shopsDir).find((s) => s.name === shopName);
+  if (shop === undefined) return refuse(env, `no shop file for "${shopName}" in ${env.shopsDir}/`);
+  const paid = parsePrice(flags.get("--paid"));
+  if (paid === undefined) return refuse(env, `--paid must be a price, such as 329.00, got ${JSON.stringify(flags.get("--paid"))}`);
+  const target = flags.has("--target") ? parsePrice(flags.get("--target")) : undefined;
+  if (flags.has("--target") && target === undefined) {
+    return refuse(env, `--target must be a price, such as 329.00, got ${JSON.stringify(flags.get("--target"))}`);
+  }
+  const date = flags.get("--date") ?? env.today;
+  if (!isCalendarDate(date)) return refuse(env, `--date must be a calendar date, YYYY-MM-DD, got ${JSON.stringify(date)}`);
+  const purchase: Purchase = { shop: shopName, product, date, paid_price: paid, order_number: flags.get("--order")! };
+
+  const watchlist = loadWatchlist(env.watchlistPath);
+  if (watchlist.purchases.some((p) => p.shop === purchase.shop && p.order_number === purchase.order_number)) {
+    return refuse(env, `${purchase.shop} order ${purchase.order_number} is already recorded`);
+  }
+  watchlist.purchases.push(purchase);
+  const lines = [`purchase ${purchase.order_number} recorded; claimable until ${lastClaimable(purchase, shop)}`];
+  const existing = watchlist.watches.find((w) => w.shop === shopName && w.product === product);
+  if (existing === undefined) {
+    const target_price = target ?? paid;
+    watchlist.watches.push({ shop: shopName, product, target_price, state: "watching", added: env.today });
+    const why = target === undefined ? " (the price paid; no --target given)" : "";
+    lines.push(`watch created with target ${formatPrice(target_price)}${why}`);
+  } else {
+    if (target !== undefined && toCents(target) !== toCents(existing.target_price)) {
+      lines.push(
+        `watch for ${product} exists with target ${formatPrice(existing.target_price)}; ` +
+          `--target ${formatPrice(target)} not applied`,
+      );
+    }
+    if (existing.state === "gone") {
+      lines.push(`watch for ${product} is gone; this purchase will not be checked for price protection`);
+    }
+  }
+  saveWatchlist(watchlist, env.watchlistPath);
+  for (const line of lines) env.print(line);
+  return 0;
+}
+
+/**
+ * Splits `bought`'s arguments into its two positionals and its flags, each given at most once with a
+ * value. Returns what is wrong with them as a string. Values are checked by the caller.
+ */
+function parseBoughtArgs(
+  args: string[],
+): { shopName: string; product: string; flags: Map<BoughtFlag, string> } | string {
+  const positionals: string[] = [];
+  const flags = new Map<BoughtFlag, string>();
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (!arg.startsWith("--")) {
+      positionals.push(arg);
+      continue;
+    }
+    if (!(BOUGHT_FLAGS as readonly string[]).includes(arg)) return `unknown flag ${arg}`;
+    const flag = arg as BoughtFlag;
+    if (flags.has(flag)) return `${flag} is given twice`;
+    const value = args[i + 1];
+    if (value === undefined || value === "" || value.startsWith("--")) return `${flag} needs a value`;
+    flags.set(flag, value);
+    i++;
+  }
+  if (positionals.length !== 2) return `needs <shop> <product>, got ${positionals.length} of them`;
+  for (const flag of ["--paid", "--order"] as const) if (!flags.has(flag)) return `${flag} is required`;
+  const [shopName, product] = positionals;
+  if (shopName === "") return "<shop> is empty";
+  if (product === "") return "<product> is empty";
+  return { shopName, product, flags };
+}
+
+/** Prints why `bought` refused, says nothing was recorded, and returns the exit code. */
+function refuse(env: CliEnv, reason: string): number {
+  env.print(`bought: ${reason}; nothing was recorded.`);
+  return 1;
+}
+
+/** A price typed on the command line, 0 or more with at most two decimals: "329", "329.00". */
+function parsePrice(text: string | undefined): number | undefined {
+  return text !== undefined && /^\d+(\.\d{1,2})?$/.test(text) ? Number(text) : undefined;
+}
+
+function formatPrice(price: number): string {
+  return formatCents(toCents(price));
 }
 
 function defaultEnv(): CliEnv {

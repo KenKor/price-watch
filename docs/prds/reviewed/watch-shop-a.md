@@ -247,8 +247,9 @@ Sends against this example, run by the human. A confirmed send also needs the ma
 without it: `no confirmation marker: create .price-watch/confirmed to approve this one send`.
 
 - On 12-03, `send alerts` prints the email; the watch stays `dropped`. `send alerts --confirm` prints
-  `shop-a: dry_run is true in shops/shop-a.yaml; nothing was sent.`, and the watch stays `dropped`,
-  because shop A's file has `dry_run: true`. Only after plan item 9 flips it to `false` would the
+  `shop-a: dry_run is true in shops/shop-a.yaml; nothing was sent.`, then `Not sent (dry run), still
+  dropped:` and the watch's line, and the watch stays `dropped`, because shop A's file has
+  `dry_run: true`. Only after plan item 9 flips it to `false` would the
   confirmed send email the watch and make it `alerted`.
 - On 12-05, `send claim shop-a A-1000001` checks again (309.00 < 329.00) and prints the form with
   `current_price` `"309.00"` and the buyer placeholders. With `--confirm` it is still a dry run while
@@ -481,10 +482,14 @@ only (`src/alerts.ts`, `ALERT_VARS`):
 | `PRICE_WATCH_ALERT_FROM` | no, default the recipient | The sender address. |
 | `PRICE_WATCH_ALERT_TO` | yes | The recipient. Output shows it as `$PRICE_WATCH_ALERT_TO`, never the address. |
 
-A missing or invalid variable refuses before the marker is used up. A dry run, and a confirmed send
-that the kill switch holds back entirely, read none of them. An error from the transport is printed
-with the login, the password (plain and base64, as SMTP AUTH sends them) and both addresses replaced
-by their variable names.
+`PRICE_WATCH_ALERT_TO` and `PRICE_WATCH_ALERT_FROM` each take one bare address (`name@example.org`),
+with no display name and no list, so redaction knows every address an error can echo. A missing or
+invalid variable refuses before the marker is used up, and so does a `dropped` watch without
+`last_price` (a hand edit). A dry run, and a confirmed send that the kill switch holds back entirely,
+read none of them. An error from the transport is printed with the login, the password (plain and
+base64, as SMTP AUTH sends them) and both addresses (in any capitals) replaced by their variable
+names. The transport gives up on a stalled server after 30 seconds to connect or greet, or 60
+seconds idle.
 
 ### 11. Claims sent by Playwright (decided)
 This adds the `playwright` dependency, plus a browser download (`npx playwright install chromium`).

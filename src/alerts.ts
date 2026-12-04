@@ -51,6 +51,10 @@ export interface SmtpOptions {
   secure: boolean;
   /** Refuse to send credentials over a connection that did not upgrade to TLS. */
   requireTLS: boolean;
+  connectionTimeout: number;
+  greetingTimeout: number;
+  /** Idle time allowed on an open connection. */
+  socketTimeout: number;
   auth?: { user: string; pass: string };
 }
 
@@ -107,14 +111,27 @@ export function readAlertSettings(vars: Vars): AlertSettings | { error: string }
   if ((user === undefined) !== (pass === undefined)) {
     return { error: `${ALERT_VARS.user} and ${ALERT_VARS.pass} must be set together` };
   }
+  // One bare address each, so redact() can find every address an error might echo.
+  const from = get(ALERT_VARS.from);
+  for (const [name, value] of [[ALERT_VARS.to, to], [ALERT_VARS.from, from]] as const) {
+    if (value !== undefined && !BARE_ADDRESS.test(value)) {
+      return { error: `${name} must be one bare address, such as name@example.org` };
+    }
+  }
   const auth = user === undefined ? undefined : { user, pass: pass! };
   const secure = port === SMTPS_PORT;
   return {
-    smtp: { host: host!, port, secure, requireTLS: !secure && auth !== undefined, ...(auth && { auth }) },
-    from: get(ALERT_VARS.from) ?? to!,
+    smtp: { host: host!, port, secure, requireTLS: !secure && auth !== undefined, ...SMTP_TIMEOUTS, ...(auth && { auth }) },
+    from: from ?? to!,
     to: to!,
   };
 }
+
+/** One address without a display name, list or angle brackets: `name@example.org`. */
+const BARE_ADDRESS = /^[^\s@<>,;:"()[\]]+@[^\s@<>,;:"()[\]]+$/;
+
+/** Bounds on a stalled server, in milliseconds, so a confirmed send cannot hang for minutes. */
+const SMTP_TIMEOUTS = { connectionTimeout: 30_000, greetingTimeout: 30_000, socketTimeout: 60_000 };
 
 /**
  * Hands the email to the SMTP server. Resolves once the server accepts it; rejects on any failure,
@@ -141,15 +158,23 @@ export function redact(text: string, vars: Vars): string {
   const secrets: [string, string][] = [];
   const user = vars[ALERT_VARS.user];
   const pass = vars[ALERT_VARS.pass];
+  const plain: [string, string][] = [];
   for (const name of [ALERT_VARS.user, ALERT_VARS.pass, ALERT_VARS.from, ALERT_VARS.to]) {
     const value = vars[name];
     if (value === undefined || value === "") continue;
-    secrets.push([value, `$${name}`], [base64(value), `base64($${name})`]);
+    plain.push([value, `$${name}`]);
+    secrets.push([base64(value), `base64($${name})`]);
   }
   if (user && pass) secrets.push([base64(`\0${user}\0${pass}`), "base64(AUTH PLAIN credentials)"]);
-  // Longest first, so a value that contains another is replaced whole.
-  secrets.sort(([a], [b]) => b.length - a.length);
-  return secrets.reduce((out, [value, name]) => out.split(value).join(name), text);
+  // Longest first, so a value that contains another is replaced whole. Plain values match in any
+  // capitals, because a server may echo an address lower-cased; base64 matches exactly.
+  const longestFirst = ([a]: [string, string], [b]: [string, string]) => b.length - a.length;
+  const out = plain.sort(longestFirst).reduce((acc, [value, name]) => acc.replace(new RegExp(escapeRegExp(value), "gi"), name), text);
+  return secrets.sort(longestFirst).reduce((acc, [value, name]) => acc.split(value).join(name), out);
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function base64(text: string): string {

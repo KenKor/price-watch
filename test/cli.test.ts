@@ -123,6 +123,9 @@ describe("send: arguments", () => {
   });
 });
 
+/** The SMTP timeouts every transport is opened with, so a stalled server cannot hang a send. */
+const TIMEOUTS = { connectionTimeout: 30_000, greetingTimeout: 30_000, socketTimeout: 60_000 };
+
 const NO_MARKER = "no confirmation marker: create .price-watch/confirmed to approve this one send";
 const KILL_SWITCH = "shop-a: dry_run is true in shops/shop-a.yaml; nothing was sent.";
 
@@ -266,6 +269,9 @@ describe("send alerts: the email", () => {
         port: 587,
         secure: false,
         requireTLS: true,
+        connectionTimeout: 30_000,
+        greetingTimeout: 30_000,
+        socketTimeout: 60_000,
         auth: { user: "test-smtp-user", pass: "test-smtp-password" },
       },
     ]);
@@ -336,6 +342,32 @@ describe("send alerts: the email", () => {
     expect(hasMarker).toBe(false); // a failed send does not restore it (D-4)
   });
 
+  it("redacts the recipient when the server echoes it in other capitals", async () => {
+    const shouted = BUYER.email.toUpperCase();
+    const failure = new Error(`Can't send mail - all recipients were rejected: 550 5.1.1 <${BUYER.email}>: Recipient address rejected`);
+    const { code, out } = await run(["send", "alerts", "--confirm"], [dropped], {
+      marker: true,
+      shopsDir: shopsDirWithKillSwitchOff(),
+      vars: { ...SMTP_VARS, PRICE_WATCH_ALERT_TO: shouted },
+      smtp: fakeSmtp(failure),
+    });
+    expect(code).toBe(1);
+    expect(out).toContain("<$PRICE_WATCH_ALERT_TO>: Recipient address rejected");
+    expect(out.toLowerCase()).not.toContain(BUYER.email);
+  });
+
+  it("refuses a confirmed send on a dropped watch without last_price, before using up the marker", async () => {
+    const { last_price: _price, ...noPrice } = dropped;
+    const { code, out, hasMarker, smtp } = await run(["send", "alerts", "--confirm"], [noPrice], {
+      marker: true,
+      shopsDir: shopsDirWithKillSwitchOff(),
+    });
+    expect(code).toBe(1);
+    expect(out).toMatch(/watchlist\.json: the dropped watch shop-a A-MON27 has no last_price; nothing was sent\.$/);
+    expect(hasMarker).toBe(true);
+    expect(smtp.opened).toEqual([]);
+  });
+
   it("changes no watch when the server answers but rejects the recipient", async () => {
     const rejecting = fakeSmtp("reject recipient");
     const { code, out, watchlist } = await run(["send", "alerts", "--confirm"], [dropped], {
@@ -356,6 +388,9 @@ describe("send alerts: the email", () => {
     [{ PRICE_WATCH_SMTP_PORT: "25x" }, "PRICE_WATCH_SMTP_PORT must be a port number from 1 to 65535"],
     [{ PRICE_WATCH_SMTP_PORT: "70000" }, "PRICE_WATCH_SMTP_PORT must be a port number from 1 to 65535"],
     [{ PRICE_WATCH_SMTP_PASS: undefined }, "PRICE_WATCH_SMTP_USER and PRICE_WATCH_SMTP_PASS must be set together"],
+    [{ PRICE_WATCH_ALERT_TO: `Test Buyer <${BUYER.email}>` }, "PRICE_WATCH_ALERT_TO must be one bare address, such as name@example.org"],
+    [{ PRICE_WATCH_ALERT_TO: `${BUYER.email}, other@example.invalid` }, "PRICE_WATCH_ALERT_TO must be one bare address, such as name@example.org"],
+    [{ PRICE_WATCH_ALERT_FROM: `Alerts <alerts@example.invalid>` }, "PRICE_WATCH_ALERT_FROM must be one bare address, such as name@example.org"],
   ])("refuses a confirmed send with %j before using up the marker", async (change, reason) => {
     const { code, out, hasMarker, smtp, watchlist } = await run(["send", "alerts", "--confirm"], [dropped], {
       marker: true,
@@ -384,7 +419,7 @@ describe("send alerts: the email", () => {
       vars: { ...noLogin, PRICE_WATCH_SMTP_PORT: "465", PRICE_WATCH_ALERT_FROM: "alerts@example.invalid" },
     });
     expect(code).toBe(0);
-    expect(smtp.opened).toEqual([{ host: "smtp.example.invalid", port: 465, secure: true, requireTLS: false }]);
+    expect(smtp.opened).toEqual([{ host: "smtp.example.invalid", port: 465, secure: true, requireTLS: false, ...TIMEOUTS }]);
     expect(smtp.messages.map((m) => [m.from, m.to])).toEqual([["alerts@example.invalid", BUYER.email]]);
   });
 

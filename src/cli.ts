@@ -140,6 +140,13 @@ async function sendAlerts(command: SendCommand & { kind: "alerts" }, env: CliEnv
     env.print(`${watchWithoutShopFile(missing, env)}; nothing was sent.`);
     return 1;
   }
+  // Each line's price is last_price, which check always sets on a dropped watch; a hand edit may
+  // not. Refuse here, so building the email inside the guard cannot fail after the marker is gone.
+  const unpriced = dropped.find((watch) => watch.last_price === undefined);
+  if (unpriced !== undefined) {
+    env.print(`${env.watchlistPath}: the dropped watch ${unpriced.shop} ${unpriced.product} has no last_price; nothing was sent.`);
+    return 1;
+  }
   const shopOf = (watch: Watch) => shops.get(watch.shop)!;
   const involved = names.map((name) => shops.get(name)!);
   if (!command.confirm) {

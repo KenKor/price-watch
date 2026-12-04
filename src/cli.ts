@@ -1,4 +1,4 @@
-// The price-watch command line: `due`, `check`, `send`.
+// The price-watch command line: `due`, `check`, `send alerts`, `send claim`.
 import { guardedSend } from "./send.ts";
 import { DEFAULT_SHOPS_DIR, type Shop, ShopError, checkEveryDays, loadShops } from "./shop.ts";
 import { DEFAULT_WATCHLIST_PATH, WatchlistError, dueWatches, loadWatchlist } from "./watchlist.ts";
@@ -7,14 +7,44 @@ export interface CliEnv {
   watchlistPath: string;
   /** The directory of shop files, shops/<name>.yaml. */
   shopsDir: string;
+  /** The project directory, which holds the human's confirmation marker (src/send.ts). */
+  projectDir: string;
   /** ISO calendar date, YYYY-MM-DD. */
   today: string;
   print: (line: string) => void;
 }
 
-const SEND_FLAGS = ["--confirm"];
+const USAGE = "usage: price-watch <due | check | send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>";
 
-const USAGE = "usage: price-watch <due | check | send [--confirm]>";
+const SEND_USAGE = [
+  "usage: price-watch send alerts [--confirm]",
+  "       price-watch send claim <shop> <order-number> [--confirm]",
+];
+
+/** One send the human asked for, read from the command line. */
+type SendCommand =
+  | { kind: "alerts"; confirm: boolean }
+  | { kind: "claim"; shop: string; orderNumber: string; confirm: boolean };
+
+/**
+ * Reads `send alerts [--confirm]` or `send claim <shop> <order-number> [--confirm]`. Returns why
+ * the arguments were refused instead: a mistyped flag is refused, never read as a dry run.
+ */
+function parseSend(args: string[]): SendCommand | { kind: "refused"; reason: string } {
+  const [sub, ...rest] = args;
+  const confirm = rest.includes("--confirm");
+  const unknownFlags = rest.filter((arg) => arg.startsWith("-") && arg !== "--confirm");
+  const operands = rest.filter((arg) => !arg.startsWith("-"));
+  if (sub === undefined) return { kind: "refused", reason: "send needs alerts or claim." };
+  if (sub !== "alerts" && sub !== "claim") return { kind: "refused", reason: `send has no sub-command ${JSON.stringify(sub)}.` };
+  if (unknownFlags.length > 0) return { kind: "refused", reason: `send ${sub} takes only --confirm; refusing ${unknownFlags.join(" ")}.` };
+  if (sub === "alerts") {
+    if (operands.length > 0) return { kind: "refused", reason: `send alerts takes no arguments; refusing ${operands.join(" ")}.` };
+    return { kind: "alerts", confirm };
+  }
+  if (operands.length !== 2) return { kind: "refused", reason: "send claim needs a shop and an order number." };
+  return { kind: "claim", shop: operands[0]!, orderNumber: operands[1]!, confirm };
+}
 
 /** Runs one command and returns the process exit code. */
 export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<number> {
@@ -27,15 +57,13 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
         env.print("check is not implemented yet.");
         return 1;
       case "send": {
-        // A mistyped flag is refused rather than read as a dry run.
-        const unknown = args.filter((arg) => !SEND_FLAGS.includes(arg));
-        if (unknown.length > 0) {
-          env.print(`send takes only --confirm; refusing: ${unknown.join(" ")}. Nothing was sent.`);
-          return 1;
+        const send = parseSend(args);
+        if (send.kind === "refused") {
+          env.print(`${send.reason} Nothing was sent.`);
+          for (const line of SEND_USAGE) env.print(line);
+          return 2;
         }
-        const result = guardedSend({ confirm: args.includes("--confirm") });
-        env.print(result.message);
-        return result.mode === "dry-run" ? 0 : 1;
+        return send.kind === "alerts" ? sendAlerts(send, env) : sendClaim(send, env);
       }
     }
   } catch (error) {
@@ -49,14 +77,60 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
   return 2;
 }
 
+/** Every dropped watch, in one alert. The email is #13. */
+function sendAlerts(command: SendCommand & { kind: "alerts" }, env: CliEnv): number {
+  const dropped = loadWatchlist(env.watchlistPath).watches.filter((watch) => watch.state === "dropped");
+  if (dropped.length === 0) {
+    env.print("no alerts pending");
+    return 0;
+  }
+  const shops = shopsByName(env);
+  const names = [...new Set(dropped.map((watch) => watch.shop))];
+  const missing = names.find((name) => !shops.has(name));
+  if (missing !== undefined) {
+    env.print(`${watchWithoutShopFile(missing, env)}; nothing was sent.`);
+    return 1;
+  }
+  return runGuardedSend(command.confirm, names.map((name) => shops.get(name)!), env);
+}
+
+/** One claim, for one approval. Finding and filling the claim is #14; submitting it is #15. */
+function sendClaim(command: SendCommand & { kind: "claim" }, env: CliEnv): number {
+  const shop = shopsByName(env).get(command.shop);
+  if (shop === undefined) {
+    env.print(`shop "${command.shop}" has no shop file in ${env.shopsDir}/; nothing was sent.`);
+    return 1;
+  }
+  return runGuardedSend(command.confirm, [shop], env);
+}
+
+/** Runs a send for `shops` through the send guard, prints its decision, and returns the exit code. */
+function runGuardedSend(confirm: boolean, shops: Shop[], env: CliEnv): number {
+  const result = guardedSend({ confirm, projectDir: env.projectDir, shops }, (cleared) => {
+    // No channel can send yet (#13 alerts, #15 claims).
+    env.print(`${cleared.map((shop) => shop.name).join(", ")}: no channel can send yet; nothing was sent.`);
+  });
+  for (const line of result.lines) env.print(line);
+  return result.mode === "dry-run" ? 0 : 1;
+}
+
+/** The error for a watch whose shop has no shop file. */
+function watchWithoutShopFile(shop: string, env: CliEnv): string {
+  return `${env.watchlistPath}: a watch names shop "${shop}", which has no shop file in ${env.shopsDir}/`;
+}
+
+function shopsByName(env: CliEnv): Map<string, Shop> {
+  return new Map(loadShops(env.shopsDir).map((shop) => [shop.name, shop]));
+}
+
 function due(env: CliEnv): number {
   const watchlist = loadWatchlist(env.watchlistPath);
-  const shops = new Map<string, Shop>(loadShops(env.shopsDir).map((shop) => [shop.name, shop]));
+  const shops = shopsByName(env);
   // A gone watch is never checked, so its shop file may have been removed.
   const checked = watchlist.watches.filter((watch) => watch.state !== "gone");
   for (const watch of checked) {
     if (!shops.has(watch.shop)) {
-      env.print(`${env.watchlistPath}: a watch names shop "${watch.shop}", which has no shop file in ${env.shopsDir}/`);
+      env.print(watchWithoutShopFile(watch.shop, env));
       return 1;
     }
   }
@@ -77,6 +151,7 @@ function defaultEnv(): CliEnv {
   return {
     watchlistPath: DEFAULT_WATCHLIST_PATH,
     shopsDir: DEFAULT_SHOPS_DIR,
+    projectDir: process.cwd(),
     today: localDate(new Date()),
     print: (line) => console.log(line),
   };

@@ -110,7 +110,9 @@ Both `send` forms match the hook's `price-watch[[:space:]]+send`, with or withou
   itself and deletes it once a real send is attempted, so the gate holds however price-watch is
   started, including by a path the hook does not match (D-4). A dry run, or a confirmed send that
   the kill switch turns into a dry run, does not touch the marker. A failed send does not restore
-  it. The hook keeps requiring the marker for an agent's command line but no longer deletes it.
+  it. The hook keeps requiring the marker for an agent's command line but no longer deletes it
+  for a price-watch send. It still deletes it for its other outward patterns (curl, wget, mail,
+  raw sockets), which nothing else consumes (PR #22 review).
 - **Agents see `send` behaviour only through tests**, which call `main()` inside `npm test` with an
   injected transport and form driver. That command line does not match the hook.
 - The hook's deny message ("run it in dry-run, show the user what would be sent") cannot be followed
@@ -894,6 +896,12 @@ stops deleting it. Two details were proposed with the answer and the user did no
 or a confirmed send that the kill switch (decision 21) turns into a dry run, leaves the marker alone;
 and a failed send does not restore it, so the human creates a new one to retry.
 
+*Note from implementation (PR #22 review, 2026-12-04):* "stops deleting it" applies to a
+price-watch send, which the CLI consumes. The hook also gates curl, wget, mail and raw-socket writes
+with the same marker, and nothing else consumes it for those. So the hook still deletes the marker
+when it allows one of them, including a price-watch send chained with one. Otherwise a marker left
+by a kill-switch dry run would approve every later agent-run curl POST.
+
 *Motivation (the user's words):* a claim nobody approved cannot be unsent, so the gate must hold
 however price-watch is started. Verified facts it rests on: `src/` reads no marker today, and the
 hook's pattern matches `npx price-watch send ...` but not `node bin/price-watch.js send ...`
@@ -1033,7 +1041,7 @@ the claim drafts.
   included), stale watches with their last good check, and the unclaimed-purchase count. Tests cover
   the boundaries: claimable until today, today + 2 (both listed), and today + 3 (not listed).
   The `Window closed, not sent:` section is item 10.
-- [ ] **5. Split `send`, the kill switch and the confirmation gate** ([#12](https://github.com/KenKor/price-watch/issues/12)) (decisions 19, 21; D-4). Add `send alerts [--confirm]` and
+- [x] **5. Split `send`, the kill switch and the confirmation gate** ([#12](https://github.com/KenKor/price-watch/issues/12)) (decisions 19, 21; D-4). Add `send alerts [--confirm]` and
   `send claim <shop> <order-number> [--confirm]`. Bare
   `send` and unknown arguments print usage and send nothing. Add the `dry_run` helper to
   `src/shop.ts`, and make a confirmed send for a `dry_run: true` shop print why it sent nothing.

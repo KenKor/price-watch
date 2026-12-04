@@ -2,3 +2,4 @@ node_modules/
 dist/
 .price-watch/
 watchlist.json
+watchlist.json.partial

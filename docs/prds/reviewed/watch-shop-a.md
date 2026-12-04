@@ -361,8 +361,8 @@ driver behind a small interface, so no test uses the network, a mail server or a
 - **Untrusted content is tested, not assumed.** A `check` test asserts that nothing from the page
   except the price reaches the output or the watchlist. It checks for a distinctive phrase from the
   hidden notice block.
-- A new `test/fixtures/buyer.json` holds a made-up buyer. `review-checks.md` already points at "the
-  made-up buyer in `test/fixtures/`", but no such file exists today.
+- `test/fixtures/buyer.json` holds a made-up buyer, the one `review-checks.md` points at ("the
+  made-up buyer in `test/fixtures/`"). #7 added it (its watchlist save test uses it); later tests reuse it.
 - The Playwright path is exercised by the human against `npm run site` (see
   [Who runs a send](#who-runs-a-send)).
 - Tests whose assertions change are named in the plan item that changes them.
@@ -476,7 +476,7 @@ already describes the form and receipt as data.
 ### 12. Buyer from environment variables (decided)
 `PRICE_WATCH_BUYER_NAME` and `PRICE_WATCH_BUYER_EMAIL` are read only at send time and never written
 to disk. Drafts, dry runs and logs show `{{ buyer.full_name }}` placeholders instead. Tests use a
-made-up buyer in `test/fixtures/buyer.json`, which plan item 8 creates, since none exists yet.
+made-up buyer in `test/fixtures/buyer.json`, which #7 added (plan item 2a's watchlist model).
 *Motivation:* no personal data in the watchlist, logs, fixtures or issues (`review-checks.md`, and
 the watchlist's header comment).
 
@@ -1058,8 +1058,8 @@ the claim drafts.
   the price is not below paid or the product is out of stock, fill the templates with buyer
   placeholders, and print.
 - [ ] **8. Playwright submit** ([#15](https://github.com/KenKor/price-watch/issues/15)) (decisions 11, 12, 15, 20; needs 7). Add the `playwright` dependency
-  behind an injected form driver; setup needs `npx playwright install chromium`. Add
-  `test/fixtures/buyer.json` with a made-up buyer. Read the buyer from env vars at send time. Open
+  behind an injected form driver; setup needs `npx playwright install chromium`. Use the
+  made-up buyer in `test/fixtures/buyer.json` (added by #7). Read the buyer from env vars at send time. Open
   `price.url`. Wait for `receipt.selector` to be visible before matching (the page's hidden
   `SA-000000` would otherwise match). On no match after the click, mark the claim `sent` with no
   reference and a warning; on a failure before the click, leave it `drafted`. The human tries it

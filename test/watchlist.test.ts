@@ -50,7 +50,7 @@ describe("watchlist", () => {
   });
 
   it("rejects a claim in a state it does not know", () => {
-    expect(() => loadWatchlist(file({ watches: [], purchases: [purchase], claims: [{ ...claim, state: "watching" }] }))).toThrow(
+    expect(() => loadWatchlist(file({ watches: [], claims: [{ ...claim, state: "watching" }] }))).toThrow(
       /claims\[0\]\.state must be one of drafted, sent, refunded, refused, expired/,
     );
   });
@@ -67,9 +67,32 @@ describe("watchlist", () => {
     );
   });
 
-  it("rejects a claim that carries a product, since its purchase has it", () => {
-    expect(() => loadWatchlist(file({ purchases: [purchase], claims: [{ ...claim, product: "A-MON27" }] }))).toThrow(
-      /claims\[0\] carries product, which belongs on its purchase.*\{ "shop", "order_number", "state" \}/,
+  it.each([
+    ["product", "A-MON27"],
+    ["paid_price", 329],
+    ["date", "2026-11-25"],
+  ])("rejects a claim that carries %s, since its purchase has it", (key, value) => {
+    expect(() => loadWatchlist(file({ purchases: [purchase], claims: [{ ...claim, [key]: value }] }))).toThrow(
+      new RegExp(`claims\\[0\\] carries ${key}, which belongs on its purchase.*\\{ "shop", "order_number", "state" \\}`),
+    );
+  });
+
+  it("rejects a field it does not know, so saving never drops it", () => {
+    const typo = { ...claim, state: "sent", refrence: "SA-123456" };
+    expect(() => loadWatchlist(file({ purchases: [purchase], claims: [typo] }))).toThrow(
+      /claims\[0\] has refrence, which a claim does not have; it has shop, order_number, state, drafted, sent, reference/,
+    );
+  });
+
+  it("refuses a buyer's name or email in the file", () => {
+    expect(() => loadWatchlist(file({ purchases: [{ ...purchase, email: buyer.email }] }))).toThrow(
+      /purchases\[0\] has email, which a purchase does not have/,
+    );
+    expect(() => loadWatchlist(file({ watches: [{ ...watch, full_name: buyer.full_name }] }))).toThrow(
+      /watches\[0\] has full_name, which a watch does not have/,
+    );
+    expect(() => loadWatchlist(file({ watches: [], buyer }))).toThrow(
+      /has buyer, which a watchlist does not have; it has watches, purchases, claims/,
     );
   });
 
@@ -143,6 +166,10 @@ describe("money", () => {
     expect(formatCents(32900)).toBe("329.00");
     expect(formatCents(1999)).toBe("19.99");
     expect(formatCents(5)).toBe("0.05");
+  });
+
+  it("refuses to format anything but whole cents, 0 or more", () => {
+    for (const cents of [-5, 1999.5, Number.NaN]) expect(() => formatCents(cents)).toThrow(/whole cents, 0 or more/);
   });
 });
 

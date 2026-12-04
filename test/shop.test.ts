@@ -1,5 +1,6 @@
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadShops, parseShop, productSelector, productUrl } from "../src/shop.ts";
+import { isDryRun, loadShops, parseShop, productSelector, productUrl, shopFile } from "../src/shop.ts";
 
 const VALID = `
 name: shop-x
@@ -127,5 +128,28 @@ describe("the watched product in a shop file", () => {
   it.each(['A-MON27"], body, [x="', "A-MON27\\"])("refuses the product %s", (product) => {
     expect(() => productSelector(sharedPage, product)).toThrow(/a product cannot contain " or \\/);
     expect(() => productUrl(perProduct, product)).toThrow(/a product cannot contain " or \\/);
+  });
+});
+
+describe("the kill switch", () => {
+  it("is on for a shop file with dry_run: true", () => {
+    expect(isDryRun(parseShop("shop-x.yaml", `${VALID}dry_run: true\n`))).toBe(true);
+  });
+
+  it("is off for a shop file with dry_run: false", () => {
+    expect(isDryRun(parseShop("shop-x.yaml", `${VALID}dry_run: false\n`))).toBe(false);
+  });
+
+  it("is off for a shop file without dry_run", () => {
+    expect(isDryRun(parseShop("shop-x.yaml", VALID))).toBe(false);
+  });
+
+  it("is on for shop A", () => {
+    expect(isDryRun(loadShops("shops").find((s) => s.name === "shop-a")!)).toBe(true);
+  });
+
+  it("knows the file a shop was loaded from, to name it when it holds a send back", () => {
+    expect(shopFile(loadShops("shops").find((s) => s.name === "shop-a")!)).toBe(join("shops", "shop-a.yaml"));
+    expect(shopFile(parseShop("shop-x.yml", VALID))).toBe("shop-x.yml");
   });
 });

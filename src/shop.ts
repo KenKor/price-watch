@@ -61,10 +61,27 @@ export interface Shop {
   /** How often a watched product is checked, such as "1-day". */
   check_every: string;
   claim: ClaimPolicy;
+  /** The kill switch: true makes every send for this shop a dry run, even a confirmed one. */
   dry_run?: boolean;
 }
 
 export class ShopError extends Error {}
+
+/** The file each shop was read from, kept beside the shop so the shop stays the file's data. */
+const SHOP_FILES = new WeakMap<Shop, string>();
+
+/**
+ * Whether the shop's kill switch is on (decision 21): `dry_run: true` in its shop file makes every
+ * send for the shop a dry run, even a confirmed one. A shop file without `dry_run` has it off.
+ */
+export function isDryRun(shop: Shop): boolean {
+  return shop.dry_run === true;
+}
+
+/** The file the shop was read from: `shops/shop-a.yaml` from loadShops, the given name from parseShop. */
+export function shopFile(shop: Shop): string {
+  return SHOP_FILES.get(shop) ?? shop.name;
+}
 
 /** The number of days between checks, from `check_every` such as "1-day" or "7-days". */
 export function checkEveryDays(shop: Shop): number {
@@ -76,7 +93,11 @@ export function loadShops(dir: string = DEFAULT_SHOPS_DIR): Shop[] {
   return readdirSync(dir)
     .filter((file) => /\.ya?ml$/.test(file))
     .sort()
-    .map((file) => parseShop(file, readFileSync(join(dir, file), "utf8")));
+    .map((file) => {
+      const shop = parseShop(file, readFileSync(join(dir, file), "utf8"));
+      SHOP_FILES.set(shop, join(dir, file));
+      return shop;
+    });
 }
 
 export function parseShop(file: string, text: string): Shop {
@@ -148,7 +169,9 @@ export function parseShop(file: string, text: string): Shop {
 
   if (data.dry_run !== undefined && typeof data.dry_run !== "boolean") fail(`dry_run must be true or false`);
 
-  return data as unknown as Shop;
+  const shop = data as unknown as Shop;
+  SHOP_FILES.set(shop, file);
+  return shop;
 }
 
 /**

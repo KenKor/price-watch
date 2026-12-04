@@ -13,9 +13,8 @@
 # A matching command is allowed only when BOTH hold:
 #   1. the command line contains `--confirm`, and
 #   2. the marker file .price-watch/confirmed exists in the project root.
-# The marker is one-shot: the hook removes it when it lets a send through, so approval for one
-# send does not carry to the next. Only the human creates the marker, from their own terminal;
-# the hook denies any tool call that would create or touch it.
+# Only the human creates the marker, from their own terminal; the hook denies any tool call that
+# would create or touch it.
 #
 # Contract: JSON on stdin with tool_name and tool_input (command for Bash, file_path for
 # Write and Edit). Exit 0 allows. Exit 2 denies; stderr is shown to the model as the reason.
@@ -75,7 +74,6 @@ hook() {
       if [[ ! -f "$marker" ]]; then
         deny "'$command' is an outward send and $MARKER_REL does not exist."
       fi
-      rm -f "$marker"   # one marker, one send
       exit 0
     fi
   done
@@ -125,14 +123,14 @@ selftest() {
   check 2 no  Bash "mkdir -p .price-watch && touch .price-watch/confirmed"      "deny: agent creates the marker"
   check 2 no  Write ".price-watch/confirmed"                              "deny: agent writes the marker"
 
-  # One-shot: after an allowed send the marker is gone.
+  # The hook only checks the marker; price-watch itself consumes it when it attempts the send.
   mkdir -p "$tmp/.price-watch"; touch "$tmp/$MARKER_REL"
   jq -nc '{tool_name:"Bash", tool_input:{command:"npx price-watch send --confirm shop-a"}}' \
     | CLAUDE_PROJECT_DIR="$tmp" "$self" >/dev/null 2>&1
-  if [[ ! -e "$tmp/$MARKER_REL" ]]; then
-    pass=$((pass + 1)); echo "ok    marker consumed by the allowed send"
+  if [[ -e "$tmp/$MARKER_REL" ]]; then
+    pass=$((pass + 1)); echo "ok    marker still there after the allowed send"
   else
-    fail=$((fail + 1)); echo "FAIL  marker still present after the allowed send"
+    fail=$((fail + 1)); echo "FAIL  marker removed by the hook; price-watch must consume it"
   fi
 
   echo "selftest: $pass passed, $fail failed"

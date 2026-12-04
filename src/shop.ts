@@ -12,13 +12,23 @@ export type PriceSource = (typeof PRICE_SOURCES)[number];
 export const CLAIM_CHANNELS = ["web-form"] as const;
 export type ClaimChannel = (typeof CLAIM_CHANNELS)[number];
 
+/** The placeholder a shop file uses for the watched product, in `price.url` or `price.product_when`. */
+const PRODUCT_PLACEHOLDER = /\{\{\s*product\s*\}\}/g;
+
 export interface Price {
   source: PriceSource;
+  /** The product page; `{{ product }}` in it is filled in with the watched product. */
   url: string;
   /** The element on the product page that holds the price. */
   selector: string;
   /** An element that is present when the product is in stock. */
   in_stock_when?: string;
+  /**
+   * A selector template with `{{ product }}` that must match on the page for it to count as the
+   * watched product's page, such as '[data-product-id="{{ product }}"]'. Every `{{ product }}`
+   * sits inside a double-quoted string, which a product cannot leave: it never contains `"` or `\`.
+   */
+  product_when?: string;
 }
 
 export interface ClaimForm {
@@ -90,6 +100,25 @@ export function parseShop(file: string, text: string): Shop {
     fail(`price.source must be one of ${PRICE_SOURCES.join(", ")}, got "${price.source}"`);
   }
   if (price.in_stock_when !== undefined) requireString(price, "in_stock_when", "price.in_stock_when", fail);
+  if (price.product_when !== undefined) {
+    requireString(price, "product_when", "price.product_when", fail);
+    if (!hasProductPlaceholder(price.product_when as string)) {
+      fail(`price.product_when must contain {{ product }}, got "${price.product_when}"`);
+    }
+    if (!productInDoubleQuotes(price.product_when as string)) {
+      fail(
+        `price.product_when must put {{ product }} inside double quotes, such as ` +
+          `'[data-product-id="{{ product }}"]', so a product cannot break out of the selector; ` +
+          `got "${price.product_when}"`,
+      );
+    }
+  }
+  if (!hasProductPlaceholder(price.url as string) && price.product_when === undefined) {
+    fail(
+      "price.url must contain {{ product }}, or price.product_when must be set to a selector that " +
+        "matches only the product's page; otherwise nothing tells whose page price.url is",
+    );
+  }
 
   const window = claim.window_days;
   if (typeof window !== "number" || !Number.isInteger(window) || window < 1) {
@@ -120,6 +149,49 @@ export function parseShop(file: string, text: string): Shop {
   if (data.dry_run !== undefined && typeof data.dry_run !== "boolean") fail(`dry_run must be true or false`);
 
   return data as unknown as Shop;
+}
+
+/**
+ * The URL of `product`'s page: `price.url` with `{{ product }}` filled in, escaped as one URL
+ * component. Throws ShopError for a product containing `"` or `\`.
+ */
+export function productUrl(shop: Shop, product: string): string {
+  return fillProduct(shop.price.url, product, encodeURIComponent);
+}
+
+/**
+ * The selector that matches only the page of `product`, from `price.product_when`; undefined when the
+ * shop file has none. Throws ShopError for a product that could break out of a quoted selector.
+ */
+export function productSelector(shop: Shop, product: string): string | undefined {
+  const template = shop.price.product_when;
+  return template === undefined ? undefined : fillProduct(template, product, (p) => p);
+}
+
+function fillProduct(template: string, product: string, encode: (product: string) => string): string {
+  if (/["\\]/.test(product)) {
+    throw new ShopError(`refusing product ${JSON.stringify(product)}: a product cannot contain " or \\`);
+  }
+  return template.replace(PRODUCT_PLACEHOLDER, () => encode(product));
+}
+
+/** Whether every `{{ product }}` in a selector template sits inside a double-quoted CSS string. */
+function productInDoubleQuotes(template: string): boolean {
+  let quote: string | undefined;
+  return template.split(PRODUCT_PLACEHOLDER).every((text, i) => {
+    if (i > 0 && quote !== '"') return false;
+    for (let j = 0; j < text.length; j++) {
+      const c = text[j];
+      if (c === "\\") j++;
+      else if (quote !== undefined) quote = c === quote ? undefined : quote;
+      else if (c === '"' || c === "'") quote = c;
+    }
+    return true;
+  });
+}
+
+function hasProductPlaceholder(template: string): boolean {
+  return template.search(PRODUCT_PLACEHOLDER) !== -1;
 }
 
 function requireSection(

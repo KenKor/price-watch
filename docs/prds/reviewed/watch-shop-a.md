@@ -93,7 +93,7 @@ What exists today (verified at `82ecd22`; `src/`, `test/`, `shops/` and `sites/`
 | `price-watch due` | Unchanged. | no | no |
 | `price-watch check` | Checks every due watch on its shop's product page. Updates watch states and drafts claims. | watchlist | no |
 | `price-watch bought <shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD] [--target <price>]` | Records a purchase, and creates a watch if none exists (target: `--target`, else the price paid). | watchlist | no |
-| `price-watch report` | Lists claims closing soon, stale watches, and a count of unclaimed purchases in their window. | no | no |
+| `price-watch report` | Lists claims closing soon, drafted claims whose window closed unsent, stale watches, and a count of unclaimed purchases in their window. | no | no |
 | `price-watch send alerts [--confirm]` | One email listing every `dropped` watch. After a confirmed send, those watches become `alerted`. | watchlist (if confirmed) | email (if confirmed) |
 | `price-watch send claim <shop> <order-number> [--confirm]` | Checks the price again, then submits one claim by Playwright. | watchlist (if confirmed) | web form (if confirmed) |
 
@@ -1076,10 +1076,10 @@ the claim drafts.
   `dry_run: false` against the demo only.
 - [ ] **9. Flip shop A to `dry_run: false`** ([#16](https://github.com/KenKor/price-watch/issues/16)) (decision 21; human only, separately approved; needs 6
   and 8 tried by the human against the demo). This turns on both alerts and claims for shop A.
-- [ ] **10. Drafted claims past their window** ([#17](https://github.com/KenKor/price-watch/issues/17)) (D-1; needs 4). Add the report section `Window
+- [x] **10. Drafted claims past their window** ([#17](https://github.com/KenKor/price-watch/issues/17)) (D-1; needs 4). Add the report section `Window
   closed, not sent:`, listing every `drafted` claim with `today > lastClaimable` and its last
   claimable date, on every run until a state is set by hand. Nothing writes. The test asserts that
-  the 2026-12-05 report shows `shop-a A-MON27 order A-1000002, claimable until 2026-12-04` for a
+  the 2026-12-05 report shows `shop-a  A-MON27  order A-1000002  drafted 2026-12-02  claimable until 2026-12-04` for a
   claim drafted 2026-12-02 on a purchase of 2026-11-20 (window 14 days), that it is still there the
   next day, and that it is gone once the state is `expired`.
 - [ ] **11. User docs** ([#18](https://github.com/KenKor/price-watch/issues/18)) (decision 1; `documenter`; needs 2a to 8 and 10, not 9). Document the commands, the env

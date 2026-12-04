@@ -28,12 +28,13 @@ describe("report", () => {
   it("reproduces the PRD's 2026-12-07 sample", async () => {
     const { code, lines } = await report("2026-12-07", { watches: [watch], purchases: [purchase], claims: [claim] });
     expect(code).toBe(0);
-    // The PRD's sample, without its `Window closed, not sent:` section, which #17 adds.
     expect(lines.join("\n")).toBe(
       [
         "2026-12-07 report",
         "Claims closing within 3 days:",
         "  shop-a  A-MON27  order A-1000001  drafted 2026-12-02  claimable until 2026-12-09",
+        "Window closed, not sent:",
+        "  none",
         "Stale watches:",
         "  none",
         "Purchases in their window without a claim: 0",
@@ -64,6 +65,8 @@ describe("report", () => {
         "2026-12-04 report",
         "Claims closing within 3 days:",
         "  none",
+        "Window closed, not sent:",
+        "  none",
         "Stale watches:",
         "  shop-a  A-MON27  last good check 2026-12-03",
         "Purchases in their window without a claim: 0",
@@ -80,7 +83,7 @@ describe("report", () => {
   it("lists only stale watches", async () => {
     const others = ["watching", "dropped", "alerted", "gone"].map((state) => ({ ...watch, state }));
     const { lines } = await report("2026-12-04", { watches: others });
-    expect(lines.slice(3, 5)).toEqual(["Stale watches:", "  none"]);
+    expect(lines.slice(5, 7)).toEqual(["Stale watches:", "  none"]);
   });
 
   it("counts purchases in their window with no claim, not closed windows or claimed purchases", async () => {
@@ -104,13 +107,66 @@ describe("report", () => {
     expect(lines.slice(1, 3)).toEqual(["Claims closing within 3 days:", "  none"]);
   });
 
+  // The ticket's example: bought 2026-11-20 at shop A (window_days 14), so claimable until 2026-12-04;
+  // the claim was drafted 2026-12-02 and never sent.
+  const closedPurchase = { ...purchase, order_number: "A-1000002", date: "2026-11-20" };
+  const closedClaim = { ...claim, order_number: "A-1000002" };
+  const closedLine = "  shop-a  A-MON27  order A-1000002  drafted 2026-12-02  claimable until 2026-12-04";
+
+  it("lists a drafted claim whose window closed the day before under `Window closed, not sent:`", async () => {
+    const { lines } = await report("2026-12-05", { watches: [watch], purchases: [closedPurchase], claims: [closedClaim] });
+    expect(lines.join("\n")).toBe(
+      [
+        "2026-12-05 report",
+        "Claims closing within 3 days:",
+        "  none",
+        "Window closed, not sent:",
+        closedLine,
+        "Stale watches:",
+        "  none",
+        "Purchases in their window without a claim: 0",
+      ].join("\n"),
+    );
+  });
+
+  it("still lists a drafted claim past its window the next day, until its state is set by hand", async () => {
+    const { lines } = await report("2026-12-06", { watches: [watch], purchases: [closedPurchase], claims: [closedClaim] });
+    expect(lines.slice(3, 5)).toEqual(["Window closed, not sent:", closedLine]);
+  });
+
+  it("lists every drafted claim past its window, not just the first", async () => {
+    // Bought 2026-11-19 at shop A: claimable until 2026-12-03.
+    const earlier = { ...closedPurchase, order_number: "A-1000003", date: "2026-11-19" };
+    const earlierClaim = { ...closedClaim, order_number: "A-1000003" };
+    const { lines } = await report("2026-12-05", {
+      watches: [watch], purchases: [closedPurchase, earlier], claims: [closedClaim, earlierClaim],
+    });
+    expect(lines.slice(3, 6)).toEqual([
+      "Window closed, not sent:",
+      closedLine,
+      "  shop-a  A-MON27  order A-1000003  drafted 2026-12-02  claimable until 2026-12-03",
+    ]);
+  });
+
+  it.each(["expired", "sent", "refunded", "refused"])("no longer lists a claim past its window once its state is %s", async (state) => {
+    const handled = { ...closedClaim, state };
+    const { lines } = await report("2026-12-06", { watches: [watch], purchases: [closedPurchase], claims: [handled] });
+    expect(lines.slice(3, 5)).toEqual(["Window closed, not sent:", "  none"]);
+  });
+
+  it("keeps a claim on its last claimable day in the 3-day list, not under `Window closed, not sent:`", async () => {
+    const { lines } = await report("2026-12-04", { watches: [watch], purchases: [closedPurchase], claims: [closedClaim] });
+    expect(lines.slice(1, 5)).toEqual(["Claims closing within 3 days:", closedLine, "Window closed, not sent:", "  none"]);
+  });
+
   it("leaves the watchlist file byte for byte as it was", async () => {
     const stale = { ...watch, state: "stale", last_checked: "2026-12-03" };
-    const { watchlistPath } = await report("2026-12-07", { watches: [stale], purchases: [purchase], claims: [claim] });
+    // On 12-07, A-1000001 is closing soon and A-1000002's window has closed: both sections have a line.
+    const watchlist = { watches: [stale], purchases: [purchase, closedPurchase], claims: [claim, closedClaim] };
+    const { lines, watchlistPath } = await report("2026-12-07", watchlist);
+    expect(lines).toContain(closedLine);
     // Written by hand as compact JSON; a save would rewrite it indented.
-    expect(readFileSync(watchlistPath, "utf8")).toBe(
-      JSON.stringify({ watches: [stale], purchases: [purchase], claims: [claim] }),
-    );
+    expect(readFileSync(watchlistPath, "utf8")).toBe(JSON.stringify(watchlist));
   });
 
   it("fails clearly on a purchase at a shop without a shop file", async () => {

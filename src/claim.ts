@@ -81,8 +81,9 @@ export async function prepareClaim(
       continue;
     }
     const where = `claim.form.fields.${name} in ${shopFile(shop)}`;
-    // A stray {{ or }} is a template the shop file got wrong; filled in as text, it would reach the form.
-    if (/\{\{|\}\}/.test(value.replace(TEMPLATE, ""))) return { ok: false, reason: `${where} has a malformed template` };
+    // A brace outside a whole template is a template the shop file got wrong, such as "{{ x" or
+    // "{{{ x }}}"; filled in as text, it would reach the form. No form value needs a brace of its own.
+    if (/[{}]/.test(value.replace(TEMPLATE, ""))) return { ok: false, reason: `${where} has a malformed template` };
     const unknown = [...value.matchAll(TEMPLATE)].find((match) => !values.has(match[1]!));
     if (unknown !== undefined) {
       return { ok: false, reason: `${where} has an unknown template ${unknown[0]}` };

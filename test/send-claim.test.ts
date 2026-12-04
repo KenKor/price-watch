@@ -181,7 +181,15 @@ describe("send claim: the form templates", () => {
     expect(out).toMatch(/has an unknown template \{\{ constructor \}\}; nothing was sent\.$/);
   });
 
-  it.each([['"{{ buyer.email"'], ['"buyer.email }}"'], ['"{{ {{ buyer.email }} }}"']])(
+  // A stray brace beside a template, as in "{{{ ... }}}", would otherwise reach the form: "{A-1000001}".
+  it.each([
+    ['"{{ buyer.email"'],
+    ['"buyer.email }}"'],
+    ['"{{ {{ buyer.email }} }}"'],
+    ['"{{{ buyer.email }}}"'],
+    ['"{ {{ buyer.email }} }"'],
+    ['"{ buyer.email }"'],
+  ])(
     "refuses a malformed template, %s, rather than fill it in as text",
     async (broken) => {
       const shopsDir = shopsDirWith(['email: "{{ buyer.email }}"', `email: ${broken}`]);
@@ -197,12 +205,12 @@ describe("send claim: the form templates", () => {
   it("fills a template inside other text, and leaves text without a template as it is", async () => {
     const shopsDir = shopsDirWith(
       ['order_number: "{{ purchase.order_number }}"', 'order_number: "Order {{purchase.order_number}}, paid {{ purchase.paid_price }}"'],
-      ["confirm_purchase: true", 'note: "{ not a template }"'],
+      ["confirm_purchase: true", 'note: "price protection, 14 days"'],
     );
     const { code, out } = await sendClaim("2026-12-05", pageAt("€ 309.00"), { shopsDir });
     expect(code).toBe(0);
     expect(out).toContain('  order_number: "Order A-1000001, paid 329.00"');
-    expect(out).toContain('  note: "{ not a template }"');
+    expect(out).toContain('  note: "price protection, 14 days"');
   });
 });
 

@@ -8,39 +8,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CliEnv, main } from "../src/cli.ts";
 import { CLAIM_STATES, type Watch, type Watchlist, loadWatchlist } from "../src/watchlist.ts";
-import { noSmtp } from "./helpers.ts";
-
-const PAGE = readFileSync("test/fixtures/shop-a-page.html", "utf8");
-const PRICE_329 = "€ 329.00";
-const STOCK = '<p id="stock" class="small">In stock</p>';
-
-/** The recorded page with `from` replaced by `to`; fails if `from` is not on the page. */
-function edit(page: string, from: string, to: string): string {
-  if (!page.includes(from)) throw new Error(`the recorded page has no ${JSON.stringify(from)}`);
-  return page.replace(from, to);
-}
-
-/** The recorded page at another price, in stock or not. */
-function pageAt(price: string, inStock = true): string {
-  const priced = edit(PAGE, PRICE_329, price);
-  return inStock ? priced : edit(priced, STOCK, "");
-}
-
-type Answer = string | { status: number; body?: string } | Error;
-
-/** A project directory with a watchlist, run day by day against the answers of a fake fetch. */
-/** A shops directory holding shop A's file with each `from` replaced by its `to`. */
-function shopsDirWith(...edits: [from: string, to: string][]): string {
-  const dir = mkdtempSync(join(tmpdir(), "pw-shops-"));
-  const text = edits.reduce((yaml, [from, to]) => edit(yaml, from, to), readFileSync("shops/shop-a.yaml", "utf8"));
-  writeFileSync(join(dir, "shop-a.yaml"), text);
-  return dir;
-}
+import { type Answer, PAGE, PRICE_329, PURCHASE, WATCH, answering, edit, noSmtp, pageAt, shopsDirWith } from "./helpers.ts";
 
 const PER_PRODUCT_URL: [string, string] = ["url: http://localhost:8080/", 'url: "http://localhost:8080/products/{{ product }}"'];
 const PRODUCT_WHEN = `  product_when: '#product[data-sku="{{ product }}"]'`;
 const IN_STOCK_WHEN = `  in_stock_when: "#stock"\n`;
 
+/** A project directory with a watchlist, run day by day against the answers of a fake fetch. */
 function project(start: Partial<Watchlist>, shopsDir = "shops") {
   const dir = mkdtempSync(join(tmpdir(), "pw-check-"));
   const watchlistPath = join(dir, "watchlist.json");
@@ -59,12 +33,7 @@ function project(start: Partial<Watchlist>, shopsDir = "shops") {
         projectDir: dir,
         today,
         print: (line) => lines.push(line),
-        fetch: async (url) => {
-          requests.push(url);
-          if (answer instanceof Error) throw answer;
-          if (typeof answer === "string") return new Response(answer, { status: 200 });
-          return new Response(answer.body ?? "", { status: answer.status });
-        },
+        fetch: answering(answer, requests),
         vars: {},
         smtp: noSmtp,
       };
@@ -74,8 +43,8 @@ function project(start: Partial<Watchlist>, shopsDir = "shops") {
   };
 }
 
-const watch: Watch = { shop: "shop-a", product: "A-MON27", target_price: 299, state: "watching", added: "2026-11-25" };
-const purchase = { shop: "shop-a", product: "A-MON27", date: "2026-11-25", paid_price: 329, order_number: "A-1000001" };
+const watch = WATCH;
+const purchase = PURCHASE;
 
 describe("check against the recorded page", () => {
   it("records the price and the date of a good check", async () => {

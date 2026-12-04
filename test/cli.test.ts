@@ -1,13 +1,32 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { Fetch } from "../src/check.ts";
 import { type CliEnv, main } from "../src/cli.ts";
-import { BUYER, type FakeSmtp, SMTP_VARS, fakeSmtp, hasMarker, noFetch, shopsDirWithKillSwitchOff, shopsDirWithShopB, tempDir, writeMarker } from "./helpers.ts";
+import {
+  BUYER,
+  DRAFTED,
+  type FakeSmtp,
+  PURCHASE,
+  SMTP_VARS,
+  answering,
+  fakeSmtp,
+  hasMarker,
+  noFetch,
+  pageAt,
+  shopsDirWithKillSwitchOff,
+  shopsDirWithShopB,
+  tempDir,
+  writeMarker,
+} from "./helpers.ts";
 
 interface RunOptions {
   /** Create the human's marker in the temporary project directory first. */
   marker?: boolean;
   shopsDir?: string;
+  /** The whole watchlist, instead of `watches` alone. */
+  list?: object;
+  fetch?: Fetch;
   /** Environment variables; the made-up SMTP settings by default. */
   vars?: Record<string, string | undefined>;
   /** The SMTP transport; one that accepts every message by default. */
@@ -18,7 +37,8 @@ interface RunOptions {
 async function run(argv: string[], watches: unknown[] = [], options: RunOptions = {}) {
   const dir = tempDir();
   const watchlistPath = join(dir, "watchlist.json");
-  if (watches.length > 0) writeFileSync(watchlistPath, JSON.stringify({ watches, claims: [] }));
+  if (options.list !== undefined) writeFileSync(watchlistPath, JSON.stringify(options.list));
+  else if (watches.length > 0) writeFileSync(watchlistPath, JSON.stringify({ watches, claims: [] }));
   if (options.marker === true) writeMarker(dir);
   const lines: string[] = [];
   const smtp = options.smtp ?? fakeSmtp();
@@ -28,7 +48,7 @@ async function run(argv: string[], watches: unknown[] = [], options: RunOptions 
     projectDir: dir,
     today: "2026-12-03",
     print: (line) => lines.push(line),
-    fetch: noFetch,
+    fetch: options.fetch ?? noFetch,
     vars: options.vars ?? SMTP_VARS,
     smtp: smtp.open,
   };
@@ -131,38 +151,50 @@ const KILL_SWITCH = "shop-a: dry_run is true in shops/shop-a.yaml; nothing was s
 
 describe("send claim", () => {
   const claim = ["send", "claim", "shop-a", "A-1000001"];
+  // Changed under docs/prds/reviewed/watch-shop-a.md, plan item 7: send claim now finds a drafted
+  // claim and checks its price again, so each case has one and a page below the price paid.
+  const claimable = {
+    list: {
+      watches: [watch],
+      purchases: [PURCHASE],
+      claims: [DRAFTED],
+    },
+    fetch: answering(pageAt("€ 309.00")),
+  };
 
   // Changed under docs/prds/reviewed/watch-shop-a.md, plan item 5: a dry run is now
   // `send claim <shop> <order-number>` (was bare `send`).
   it("sends nothing without --confirm and says so", async () => {
-    const { code, out } = await run(claim);
+    const { code, out } = await run(claim, [], claimable);
     expect(code).toBe(0);
     expect(out).toMatch(/dry run/i);
     expect(out).toMatch(/nothing was sent/i);
   });
 
   it("leaves an existing marker in place on a dry run", async () => {
-    const { hasMarker } = await run(claim, [], { marker: true, shopsDir: shopsDirWithKillSwitchOff() });
+    const { hasMarker } = await run(claim, [], { ...claimable, marker: true, shopsDir: shopsDirWithKillSwitchOff() });
     expect(hasMarker).toBe(true);
   });
 
   it("refuses a confirmed send without the marker", async () => {
-    const { code, out } = await run([...claim, "--confirm"], [], { shopsDir: shopsDirWithKillSwitchOff() });
+    const { code, out } = await run([...claim, "--confirm"], [], { ...claimable, shopsDir: shopsDirWithKillSwitchOff() });
     expect(code).toBe(1);
     expect(out).toBe(NO_MARKER);
   });
 
+  // Changed under docs/prds/reviewed/watch-shop-a.md, plan item 7: the kill switch's dry run now
+  // prints the filled form first (was exactly the kill-switch line); test/send-claim.test.ts has the form.
   it("holds a confirmed send back for a shop with dry_run: true, and keeps the marker", async () => {
-    const { code, out, hasMarker } = await run([...claim, "--confirm"], [], { marker: true });
+    const { code, out, hasMarker } = await run([...claim, "--confirm"], [], { ...claimable, marker: true });
     expect(code).toBe(0);
-    expect(out).toBe(KILL_SWITCH);
+    expect(out.endsWith(`\n${KILL_SWITCH}`)).toBe(true);
     expect(hasMarker).toBe(true);
   });
 
   // Changed under docs/prds/reviewed/watch-shop-a.md, plan item 5: a confirmed send is now
   // `send claim ... --confirm` and needs the marker and a shop with dry_run: false (was `send --confirm`).
   it("sends nothing with --confirm either, because no channel sends yet", async () => {
-    const { code, out, hasMarker } = await run([...claim, "--confirm"], [], { marker: true, shopsDir: shopsDirWithKillSwitchOff() });
+    const { code, out, hasMarker } = await run([...claim, "--confirm"], [], { ...claimable, marker: true, shopsDir: shopsDirWithKillSwitchOff() });
     expect(code).toBe(1);
     expect(out).toMatch(/nothing was sent/i);
     expect(hasMarker).toBe(false);

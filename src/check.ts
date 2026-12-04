@@ -58,6 +58,14 @@ export async function checkWatches(
   return results;
 }
 
+/**
+ * Reads one product's page by the same rules as `checkWatches`, and changes nothing: `send claim`
+ * uses it to check the price again before a claim.
+ */
+export function readProductPage(shop: Shop, product: string, fetch: Fetch): Promise<Reading> {
+  return readWatch(shop, product, new Map(), fetch);
+}
+
 /** A fetched page: its parsed body, or the fixed reason it could not be read. */
 type Page = { ok: true; root: ReturnType<typeof parse> } | { ok: false; status?: number; reason: string };
 

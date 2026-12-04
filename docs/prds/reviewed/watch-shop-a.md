@@ -1088,11 +1088,15 @@ the claim drafts.
     now expects the email sent and exit 0 (item 5's placeholder said nothing was sent until this
     item); "holds a confirmed send back for a shop with dry_run: true" now expects the held watches
     listed after the kill-switch line (#13: "listed as dry run").
-- [ ] **7. `send claim`, up to the dry run** ([#14](https://github.com/KenKor/price-watch/issues/14)) (decisions 12, 17, 18, 21; D-3; needs 2a and 5; end to
+- [x] **7. `send claim`, up to the dry run** ([#14](https://github.com/KenKor/price-watch/issues/14)) (decisions 12, 17, 18, 21; D-3; needs 2a and 5; end to
   end after 2b). Find the claim, refuse a closed window or a non-drafted claim, check again with item
   2a's page reading (a `product_when` mismatch refuses with `page is not for <product>`), refuse when
   the price is not below paid or the product is out of stock, fill the templates with buyer
   placeholders, and print.
+  - Assertion changes in `test/cli.test.ts`: "holds a confirmed send back for a shop with dry_run:
+    true" now expects the filled form before the kill-switch line (step 5: a `dry_run: true` shop's
+    dry run prints the form). The other `send claim` cases get a drafted claim and a page to check;
+    their assertions are unchanged. (Added by #14's PR, for the user to confirm.)
 - [ ] **8. Playwright submit** ([#15](https://github.com/KenKor/price-watch/issues/15)) (decisions 11, 12, 15, 20; needs 7). Add the `playwright` dependency
   behind an injected form driver; setup needs `npx playwright install chromium`. Use the
   made-up buyer in `test/fixtures/buyer.json` (added by #7). Read the buyer from env vars at send time. Open

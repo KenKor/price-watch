@@ -2,6 +2,7 @@
 import nodemailer from "nodemailer";
 import { type AlertSettings, type Smtp, alertEmail, alertLine, deliver, printableEmail, readAlertSettings, redact } from "./alerts.ts";
 import { type Fetch, checkWatches } from "./check.ts";
+import { type PreparedClaim, prepareClaim } from "./claim.ts";
 import { reportLines } from "./report.ts";
 import { MARKER, guardedSend } from "./send.ts";
 import {
@@ -107,7 +108,7 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
           for (const line of SEND_USAGE) env.print(line);
           return 2;
         }
-        return send.kind === "alerts" ? await sendAlerts(send, env) : sendClaim(send, env);
+        return send.kind === "alerts" ? await sendAlerts(send, env) : await sendClaim(send, env);
       }
     }
   } catch (error) {
@@ -195,22 +196,45 @@ async function sendAlerts(command: SendCommand & { kind: "alerts" }, env: CliEnv
   return 0;
 }
 
-/** One claim, for one approval. Finding and filling the claim is #14; submitting it is #15. */
-function sendClaim(command: SendCommand & { kind: "claim" }, env: CliEnv): number {
+/**
+ * One claim, for one approval: checked again and filled first, so a refusal never reaches the guard
+ * and never uses up the human's marker. A dry run prints the form. Submitting it is #15.
+ */
+async function sendClaim(command: SendCommand & { kind: "claim" }, env: CliEnv): Promise<number> {
   const shop = shopsByName(env).get(command.shop);
   if (shop === undefined) {
     env.print(`shop "${command.shop}" has no shop file in ${env.shopsDir}/; nothing was sent.`);
     return 1;
   }
-  return runGuardedSend(command.confirm, [shop], env);
+  const list = loadWatchlist(env.watchlistPath);
+  const preparation = await prepareClaim(list, shop, command.orderNumber, env.today, env.fetch);
+  if (!preparation.ok) {
+    env.print(`${shop.name} order ${command.orderNumber}: ${preparation.reason}; nothing was sent.`);
+    return 1;
+  }
+  return runGuardedSend(command.confirm, [shop], env, formLines(shop, preparation.prepared));
 }
 
-/** Runs a send for `shops` through the send guard, prints its decision, and returns the exit code. */
-function runGuardedSend(confirm: boolean, shops: Shop[], env: CliEnv): number {
+/** The claim form as it would be filled, one field a line. */
+function formLines(shop: Shop, prepared: PreparedClaim): string[] {
+  const { form } = shop.claim;
+  return [
+    `${shop.name} order ${prepared.claim.order_number}: the claim form ${form.selector} on ${prepared.url}, as it would be filled:`,
+    ...prepared.fields.map(([name, value]) => `  ${name}: ${typeof value === "string" ? JSON.stringify(value) : value}`),
+    `  then click ${form.submit}`,
+  ];
+}
+
+/**
+ * Runs a send for `shops` through the send guard, prints its decision, and returns the exit code.
+ * `dryRunLines` is what a dry run shows of the send, printed before the guard's lines.
+ */
+function runGuardedSend(confirm: boolean, shops: Shop[], env: CliEnv, dryRunLines: string[] = []): number {
   const result = guardedSend({ confirm, projectDir: env.projectDir, shops }, (cleared) => {
     // No channel can send yet (#13 alerts, #15 claims).
     env.print(`${cleared.map((shop) => shop.name).join(", ")}: no channel can send yet; nothing was sent.`);
   });
+  if (result.mode === "dry-run") for (const line of dryRunLines) env.print(line);
   for (const line of result.lines) env.print(line);
   return result.mode === "dry-run" ? 0 : 1;
 }

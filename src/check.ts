@@ -27,7 +27,7 @@ export type Reading =
   | { ok: false; reason: string; gone: boolean };
 
 /** What `checkWatches` did to one watch. */
-export interface Outcome {
+export interface CheckResult {
   watch: Watch;
   reading: Reading;
   drafted: Claim[];
@@ -43,16 +43,19 @@ export async function checkWatches(
   shops: Map<string, Shop>,
   today: CalendarDate,
   fetch: Fetch,
-): Promise<Outcome[]> {
+): Promise<CheckResult[]> {
   const pages = new Map<string, Promise<Page>>();
-  const outcomes: Outcome[] = [];
+  const results: CheckResult[] = [];
   for (const watch of due) {
+    // The caller has checked that every due watch's shop has a shop file.
     const shop = shops.get(watch.shop)!;
     const reading = await readWatch(shop, watch.product, pages, fetch);
-    const drafted = reading.ok ? applyReading(list, watch, shop, reading, today) : applyFailure(watch, reading);
-    outcomes.push({ watch, reading, drafted });
+    let drafted: Claim[] = [];
+    if (reading.ok) drafted = applyReading(list, watch, shop, reading, today);
+    else watch.state = reading.gone ? "gone" : "stale"; // the last good check's date and price stay
+    results.push({ watch, reading, drafted });
   }
-  return outcomes;
+  return results;
 }
 
 /** A fetched page: its parsed body, or the fixed reason it could not be read. */
@@ -122,11 +125,11 @@ export function readPrice(text: string, currency: string): { ok: true; cents: nu
   const token = `${CURRENCY}|${escapeRegExp(symbol)}`;
   const match = new RegExp(String.raw`^(?:(${token})\s*${AMOUNT}|${AMOUNT}\s*(${token}))$`, "u").exec(text.trim());
   if (match === null) return { ok: false, reason: "price text is not a price" };
-  const [, before, whole1, cents1, whole2, cents2, after] = match;
+  const [, before, whole1, fraction1, whole2, fraction2, after] = match;
   const found = before ?? after;
   if (found !== currency && found !== symbol) return { ok: false, reason: `price is not in ${currency}` };
   const whole = whole1 ?? whole2!;
-  const fraction = (cents1 ?? cents2 ?? "").padEnd(2, "0");
+  const fraction = (fraction1 ?? fraction2 ?? "").padEnd(2, "0");
   return { ok: true, cents: Number(whole) * 100 + Number(fraction) };
 }
 
@@ -142,12 +145,6 @@ function currencySymbol(currency: string): string {
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** A failed check: `gone` or `stale`, with the last good check's date and price kept. */
-function applyFailure(watch: Watch, reading: Reading & { ok: false }): Claim[] {
-  watch.state = reading.gone ? "gone" : "stale";
-  return [];
 }
 
 /** A good check: records the price, moves the watch, and drafts the claims it makes claimable. */

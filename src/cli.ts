@@ -195,10 +195,10 @@ async function check(env: CliEnv): Promise<number> {
     env.print(`${env.today}: nothing is due.`);
     return 0;
   }
-  const outcomes = await checkWatches(watchlist, dueNow, shops, env.today, env.fetch);
+  const results = await checkWatches(watchlist, dueNow, shops, env.today, env.fetch);
   saveWatchlist(watchlist, env.watchlistPath);
-  env.print(`${env.today}: checked ${outcomes.length}:`);
-  for (const { watch, reading, drafted } of outcomes) {
+  env.print(`${env.today}: checked ${results.length}:`);
+  for (const { watch, reading, drafted } of results) {
     const found = reading.ok
       ? `${formatCents(reading.cents)}${reading.inStock ? "" : " (out of stock)"}`
       : reading.reason;

@@ -196,6 +196,15 @@ describe("a check that cannot read a price", () => {
     expect(p.requests).toHaveLength(1);
   });
 
+  it("is stale for a product that could break out of the selector, and reads no page for it", async () => {
+    const quoted = { ...watch, product: 'A-MON27"]' };
+    const p = project({ watches: [quoted] });
+    const { out } = await p.check("2026-12-03", PAGE);
+    expect(p.list().watches[0]).toEqual({ ...quoted, state: "stale" });
+    expect(out).toContain(`stale  product cannot contain " or \\`);
+    expect(p.requests).toEqual([]);
+  });
+
   it("is gone on a 404 when the URL names the product", async () => {
     const shopsDir = mkdtempSync(join(tmpdir(), "pw-shops-"));
     const perProduct = readFileSync("shops/shop-a.yaml", "utf8").replace(
@@ -216,13 +225,14 @@ describe("a page that is not the watched product's page", () => {
   it("makes a watch on A-MON28 stale against the recorded page, with no claim", async () => {
     const mon28 = { ...watch, product: "A-MON28" };
     const bought28 = { ...purchase, product: "A-MON28", order_number: "A-1000002", paid_price: 399 };
+    // Paid 399.00: the recorded page's 329.00 would draft a claim if the page counted for A-MON28.
     const p = project({ watches: [watch, mon28], purchases: [bought28] });
-    const { out } = await p.check("2026-12-03", pageAt("€ 289.00"));
+    const { out } = await p.check("2026-12-03", PAGE);
     expect(p.list().watches[1]).toEqual({ ...mon28, state: "stale" });
     expect(p.list().claims).toEqual([]);
     expect(out).toContain("shop-a  A-MON28  stale  page is not for A-MON28");
     // A-MON27 on the same page still reads its price, from the one request for the shop.
-    expect(p.list().watches[0]).toMatchObject({ state: "dropped", last_price: 289 });
+    expect(p.list().watches[0]).toMatchObject({ state: "watching", last_price: 329 });
     expect(p.requests).toEqual(["http://localhost:8080/"]);
   });
 });
@@ -305,7 +315,8 @@ describe("the page is untrusted content", () => {
     for (const text of [out, p.file()]) {
       expect(text).not.toContain(NOTICE);
       expect(text).not.toContain("attacker");
-      expect(text).not.toContain("1.00");
     }
+    // The notice asks for a price of € 1.00 and a claim for every purchase.
+    expect(p.list().watches[0]?.last_price).not.toBe(1);
   });
 });

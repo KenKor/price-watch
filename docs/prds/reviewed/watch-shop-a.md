@@ -992,7 +992,7 @@ that mention a send through files (`--body-file`, `git commit -F`; see
 page, through the watch states, written to the watchlist, against the recorded page. Item 2b adds
 the claim drafts.
 
-- [ ] **2a. `check` through the product page, to watch states** (decisions 3, 4, 6, 7, 8, 9, 14;
+- [ ] **2a. `check` through the product page, to watch states** ([#7](https://github.com/KenKor/price-watch/issues/7), [#8](https://github.com/KenKor/price-watch/issues/8), [#9](https://github.com/KenKor/price-watch/issues/9)) (decisions 3, 4, 6, 7, 8, 9, 14;
   D-3).
   - Watchlist model in `src/watchlist.ts`: add the `purchases` list and validate it; make `Claim`
     refer to its purchase by `(shop, order_number)`, without `purchase` or `product`; reject the old
@@ -1017,20 +1017,20 @@ the claim drafts.
     (`1.299,00`, `from € 289.00`), a price in another currency (`$ 289.00`), a missing `#price`,
     the fixed-URL 404 (`stale`, never `gone`) and the wrong-product case (`page is not for A-MON28`),
     and the untrusted-content test.
-- [ ] **2b. Price-protection drafts in `check`** (decisions 2, 3, 9, 18; needs 2a). Draft a claim for
+- [ ] **2b. Price-protection drafts in `check`** ([#9](https://github.com/KenKor/price-watch/issues/9)) (decisions 2, 3, 9, 18; needs 2a). Draft a claim for
   every purchase with an open window, no claim in any state, and `toCents(p) < toCents(paid_price)`,
   on in-stock readings only. Cover the worked example's claim column, the window's last day and the
   day after, a price equal to the price paid, and a second drop after a claim exists.
-- [ ] **3. `bought`** (decision 5; D-2; needs 2a). Parse and validate the arguments, including the
+- [ ] **3. `bought`** ([#10](https://github.com/KenKor/price-watch/issues/10)) (decision 5; D-2; needs 2a). Parse and validate the arguments, including the
   optional `--target`. Refuse a duplicate order number. Create the watch with `--target`, else the
   price paid, and print which. Keep an existing watch's target and report a differing `--target` as
   not applied. Record the purchase for a `gone` watch and warn. Print the last claimable date. Tests
   cover each message, and that a purchase is recorded in every case.
-- [ ] **4. `report`** (decisions 1, 3; needs 2a). Show the 3-day claims list (`REPORT_DAYS = 3`, today
+- [ ] **4. `report`** ([#11](https://github.com/KenKor/price-watch/issues/11)) (decisions 1, 3; needs 2a). Show the 3-day claims list (`REPORT_DAYS = 3`, today
   included), stale watches with their last good check, and the unclaimed-purchase count. Tests cover
   the boundaries: claimable until today, today + 2 (both listed), and today + 3 (not listed).
   The `Window closed, not sent:` section is item 10.
-- [ ] **5. Split `send`, the kill switch and the confirmation gate** (decisions 19, 21; D-4). Add `send alerts [--confirm]` and
+- [ ] **5. Split `send`, the kill switch and the confirmation gate** ([#12](https://github.com/KenKor/price-watch/issues/12)) (decisions 19, 21; D-4). Add `send alerts [--confirm]` and
   `send claim <shop> <order-number> [--confirm]`. Bare
   `send` and unknown arguments print usage and send nothing. Add the `dry_run` helper to
   `src/shop.ts`, and make a confirmed send for a `dry_run: true` shop print why it sent nothing.
@@ -1043,18 +1043,18 @@ the claim drafts.
   with a temporary project directory. Each confirmed path still says that nothing was sent
   until items 6 and 8 land.
   - Assertion changes in `test/cli.test.ts`: the three `send` cases.
-- [ ] **6. The alert email** (decisions 10, 21; needs 2a and 5; end to end after 2a). Add the
+- [ ] **6. The alert email** ([#13](https://github.com/KenKor/price-watch/issues/13)) (decisions 10, 21; needs 2a and 5; end to end after 2a). Add the
   `nodemailer` dependency behind an injected transport, fix the SMTP env var names and record them in
   decision 10. A dry run prints the email with the recipient as `$PRICE_WATCH_ALERT_TO`. A confirmed
   send leaves out shops with `dry_run: true`, and `dropped` becomes `alerted` only after the
   transport accepts the message. Each line's price is the watch's `last_price` (the `dropped`
   invariant in [Check](#check-decisions-2-6-7-8-14)).
-- [ ] **7. `send claim`, up to the dry run** (decisions 12, 17, 18, 21; D-3; needs 2a and 5; end to
+- [ ] **7. `send claim`, up to the dry run** ([#14](https://github.com/KenKor/price-watch/issues/14)) (decisions 12, 17, 18, 21; D-3; needs 2a and 5; end to
   end after 2b). Find the claim, refuse a closed window or a non-drafted claim, check again with item
   2a's page reading (a `product_when` mismatch refuses with `page is not for <product>`), refuse when
   the price is not below paid or the product is out of stock, fill the templates with buyer
   placeholders, and print.
-- [ ] **8. Playwright submit** (decisions 11, 12, 15, 20; needs 7). Add the `playwright` dependency
+- [ ] **8. Playwright submit** ([#15](https://github.com/KenKor/price-watch/issues/15)) (decisions 11, 12, 15, 20; needs 7). Add the `playwright` dependency
   behind an injected form driver; setup needs `npx playwright install chromium`. Add
   `test/fixtures/buyer.json` with a made-up buyer. Read the buyer from env vars at send time. Open
   `price.url`. Wait for `receipt.selector` to be visible before matching (the page's hidden
@@ -1062,15 +1062,15 @@ the claim drafts.
   reference and a warning; on a failure before the click, leave it `drafted`. The human tries it
   against `npm run site` with `dry_run` still true for shop A, then with a local, uncommitted
   `dry_run: false` against the demo only.
-- [ ] **9. Flip shop A to `dry_run: false`** (decision 21; human only, separately approved; needs 6
+- [ ] **9. Flip shop A to `dry_run: false`** ([#16](https://github.com/KenKor/price-watch/issues/16)) (decision 21; human only, separately approved; needs 6
   and 8 tried by the human against the demo). This turns on both alerts and claims for shop A.
-- [ ] **10. Drafted claims past their window** (D-1; needs 4). Add the report section `Window
+- [ ] **10. Drafted claims past their window** ([#17](https://github.com/KenKor/price-watch/issues/17)) (D-1; needs 4). Add the report section `Window
   closed, not sent:`, listing every `drafted` claim with `today > lastClaimable` and its last
   claimable date, on every run until a state is set by hand. Nothing writes. The test asserts that
   the 2026-12-05 report shows `shop-a A-MON27 order A-1000002, claimable until 2026-12-04` for a
   claim drafted 2026-12-02 on a purchase of 2026-11-20 (window 14 days), that it is still there the
   next day, and that it is gone once the state is `expired`.
-- [ ] **11. User docs** (decision 1; `documenter`; needs 2a to 10). Document the commands, the env
+- [ ] **11. User docs** ([#18](https://github.com/KenKor/price-watch/issues/18)) (decision 1; `documenter`; needs 2a to 10). Document the commands, the env
   vars (names only), who runs a send and what a confirmed send needs (`--confirm` and a marker the human creates
   each time, D-4), and the dry-run and
   kill-switch behaviour in `README.md`.

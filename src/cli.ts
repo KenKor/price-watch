@@ -1,8 +1,18 @@
 // The price-watch command line: `due`, `check`, `report`, `send alerts`, `send claim`.
+import { type Fetch, checkWatches } from "./check.ts";
 import { reportLines } from "./report.ts";
 import { guardedSend } from "./send.ts";
 import { DEFAULT_SHOPS_DIR, type Shop, ShopError, checkEveryDays, loadShops } from "./shop.ts";
-import { DEFAULT_WATCHLIST_PATH, WatchlistError, dueWatches, loadWatchlist } from "./watchlist.ts";
+import {
+  DEFAULT_WATCHLIST_PATH,
+  type Watch,
+  type Watchlist,
+  WatchlistError,
+  dueWatches,
+  formatCents,
+  loadWatchlist,
+  saveWatchlist,
+} from "./watchlist.ts";
 
 export interface CliEnv {
   watchlistPath: string;
@@ -13,7 +23,12 @@ export interface CliEnv {
   /** ISO calendar date, YYYY-MM-DD. */
   today: string;
   print: (line: string) => void;
+  /** Reads a shop's product page; tests inject one, so they never use the network. */
+  fetch: Fetch;
 }
+
+/** How long `check` waits for one product page. */
+const FETCH_TIMEOUT_MS = 30_000;
 
 const USAGE = "usage: price-watch <due | check | report | send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>";
 
@@ -55,8 +70,7 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
       case "due":
         return due(env);
       case "check":
-        env.print("check is not implemented yet.");
-        return 1;
+        return await check(env);
       case "report":
         return report(env);
       case "send": {
@@ -126,7 +140,8 @@ function shopsByName(env: CliEnv): Map<string, Shop> {
   return new Map(loadShops(env.shopsDir).map((shop) => [shop.name, shop]));
 }
 
-function due(env: CliEnv): number {
+/** The watchlist, the shops and the watches due today; undefined when a watch has no shop file. */
+function loadDue(env: CliEnv): { watchlist: Watchlist; shops: Map<string, Shop>; dueNow: Watch[] } | undefined {
   const watchlist = loadWatchlist(env.watchlistPath);
   const shops = shopsByName(env);
   // A gone watch is never checked, so its shop file may have been removed.
@@ -134,10 +149,16 @@ function due(env: CliEnv): number {
   for (const watch of checked) {
     if (!shops.has(watch.shop)) {
       env.print(watchWithoutShopFile(watch.shop, env));
-      return 1;
+      return undefined;
     }
   }
-  const dueNow = dueWatches(checked, (name) => checkEveryDays(shops.get(name)!), env.today);
+  return { watchlist, shops, dueNow: dueWatches(checked, (name) => checkEveryDays(shops.get(name)!), env.today) };
+}
+
+function due(env: CliEnv): number {
+  const loaded = loadDue(env);
+  if (loaded === undefined) return 1;
+  const { dueNow } = loaded;
   if (dueNow.length === 0) {
     env.print(`${env.today}: nothing is due.`);
     return 0;
@@ -165,6 +186,28 @@ function report(env: CliEnv): number {
   return 0;
 }
 
+/** Checks every due watch, writes the watchlist once, and prints one line per watch. */
+async function check(env: CliEnv): Promise<number> {
+  const loaded = loadDue(env);
+  if (loaded === undefined) return 1;
+  const { watchlist, shops, dueNow } = loaded;
+  if (dueNow.length === 0) {
+    env.print(`${env.today}: nothing is due.`);
+    return 0;
+  }
+  const outcomes = await checkWatches(watchlist, dueNow, shops, env.today, env.fetch);
+  saveWatchlist(watchlist, env.watchlistPath);
+  env.print(`${env.today}: checked ${outcomes.length}:`);
+  for (const { watch, reading, drafted } of outcomes) {
+    const found = reading.ok
+      ? `${formatCents(reading.cents)}${reading.inStock ? "" : " (out of stock)"}`
+      : reading.reason;
+    env.print(`  ${watch.shop}  ${watch.product}  ${watch.state}  ${found}`);
+    for (const claim of drafted) env.print(`    claim drafted for order ${claim.order_number}`);
+  }
+  return 0;
+}
+
 function defaultEnv(): CliEnv {
   return {
     watchlistPath: DEFAULT_WATCHLIST_PATH,
@@ -172,6 +215,7 @@ function defaultEnv(): CliEnv {
     projectDir: process.cwd(),
     today: localDate(new Date()),
     print: (line) => console.log(line),
+    fetch: (url) => fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }),
   };
 }
 

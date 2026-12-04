@@ -10,15 +10,22 @@ export const REPORT_DAYS = 3;
  * The report's lines for `today`. `shopFor` gives the shop file of a purchase's shop, for its
  * price-protection window.
  */
-export function reportLines(list: Watchlist, shopFor: (name: string) => Shop, today: CalendarDate): string[] {
-  const purchases = new Map(list.purchases.map((purchase) => [purchaseKey(purchase), purchase]));
+export function reportLines(
+  list: Watchlist,
+  shopFor: (name: string) => Pick<Shop, "claim">,
+  today: CalendarDate,
+): string[] {
+  // Each purchase with its last claimable date, by the key its claim names it with.
+  const purchases = new Map(
+    list.purchases.map((purchase) => [
+      purchaseKey(purchase),
+      { purchase, until: lastClaimable(purchase, shopFor(purchase.shop)) },
+    ]),
+  );
   const horizon = addDays(today, REPORT_DAYS - 1);
   const closingSoon = list.claims
     .filter((claim) => claim.state === "drafted")
-    .map((claim) => {
-      const purchase = purchases.get(purchaseKey(claim))!;
-      return { claim, purchase, until: lastClaimable(purchase, shopFor(purchase.shop)) };
-    })
+    .map((claim) => ({ claim, ...purchases.get(purchaseKey(claim))! }))
     .filter(({ until }) => today <= until && until <= horizon);
 
   const lines = [`${today} report`, `Claims closing within ${REPORT_DAYS} days:`];
@@ -37,11 +44,9 @@ export function reportLines(list: Watchlist, shopFor: (name: string) => Shop, to
   }
   // A claim in any state counts as a claim: a purchase has at most one.
   const claimed = new Set(list.claims.map(purchaseKey));
-  const unclaimed = list.purchases.filter(
-    (purchase) =>
-      !claimed.has(purchaseKey(purchase)) &&
-      purchase.date <= today &&
-      today <= lastClaimable(purchase, shopFor(purchase.shop)),
+  // The window is open from the purchase date up to and including its last claimable date.
+  const unclaimed = [...purchases].filter(
+    ([key, { purchase, until }]) => !claimed.has(key) && purchase.date <= today && today <= until,
   );
   lines.push(`Purchases in their window without a claim: ${unclaimed.length}`);
   return lines;

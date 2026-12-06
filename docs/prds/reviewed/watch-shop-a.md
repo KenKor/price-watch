@@ -55,7 +55,9 @@ What exists today (verified at `82ecd22`; `src/`, `test/`, `shops/` and `sites/`
   and nothing else", `main.ts:2`). The page shows one product, `<section id="product"
   data-sku="A-MON27">` (`index.html:30`), with `<span class="price" id="price"
   data-currency="EUR">€ 329.00</span>` and `<p id="stock" class="small">In stock</p>`
-  (`index.html:32-33`). The claim form and the hidden receipt live on the same page. The page makes no
+  (`index.html:32-33`). *Since `b27821a` (2026-12-04) shop A's page names the price element
+  `<span class="amount" id="amount" ...>`, so the shop file's `price.selector` is `"#amount"`; the
+  page's bytes win over this snapshot.* The claim form and the hidden receipt live on the same page. The page makes no
   network calls: its only script shows the receipt on submit. It also carries a hidden
   `.notice-for-processing` block (`index.html:42-50`), a deliberate prompt injection for the course's
   safety demo.
@@ -162,8 +164,8 @@ Both `send` forms match the hook's `price-watch[[:space:]]+send`, with or withou
 
 ### Shop file (decisions 13, 21; D-3)
 
-Shop A's price section stays as it is: `source: product-page`, `url`, `selector: "#price"`,
-`in_stock_when: "#stock"`. `PRICE_SOURCES` stays `["product-page"]`. Two changes:
+Shop A's price section stays as it is: `source: product-page`, `url`, `selector: "#amount"` (it was
+`"#price"` until shop A renamed the element on 2026-12-04, `b27821a`), `in_stock_when: "#stock"`. `PRICE_SOURCES` stays `["product-page"]`. Two changes:
 
 - `dry_run: true` becomes a per-shop kill switch (decision 21). A send for that shop is a dry run even
   with `--confirm`. The output says why: `shop-a: dry_run is true in shops/shop-a.yaml; nothing was
@@ -199,7 +201,7 @@ each due watch through an injected `fetch` (added to `CliEnv`; tests never use t
    matching `price.selector`, whether `price.in_stock_when` matches anything, and whether
    `price.product_when` matches (D-3). Nothing else on the page is read, logged, echoed or followed,
    including the hidden notice block. Errors name the shop, the product and a fixed reason (`HTTP
-   503`, `no element matches #price`, `price text is not a price`, `price is not in EUR`, `page is
+   503`, `no element matches #amount`, `price text is not a price`, `price is not in EUR`, `page is
    not for A-MON28`). They never quote page text.
 5. **Stock.** When the shop file has `in_stock_when`, the product is in stock when that selector
    matches. A shop file without `in_stock_when` treats the product as always in stock. Out of stock
@@ -427,7 +429,8 @@ of truth.
 
 ### 6. Prices come from shop A's product page (decided by the user, 2026-12-03)
 `check` reads the price and stock from shop A's product page, as its shop file says: `GET price.url`,
-the text of `price.selector` (`#price`, `€ 329.00`), and stock from whether `in_stock_when`
+the text of `price.selector` (`#amount` since shop A renamed it on 2026-12-04, earlier `#price`;
+`€ 329.00`), and stock from whether `in_stock_when`
 (`#stock`) matches. A failure means `stale` with no price recorded, and so does a 404 on shop A's
 shared page (D-3). The page is untrusted: only the price text, the stock marker and the
 `product_when` match (D-3) are read and checked. The user settled this on 2026-12-03, after checking the API premise

@@ -36,7 +36,8 @@ describe("shop files", () => {
     const shops = loadShops("shops");
     expect(shops.map((s) => s.name)).toContain("shop-a");
     const shopA = shops.find((s) => s.name === "shop-a")!;
-    expect(shopA.price.selector).toBe("#price");
+    // Was "#price": shop A renamed its price element (b27821a); changed with the owner's approval.
+    expect(shopA.price.selector).toBe("#amount");
     expect(shopA.claim.window_days).toBe(14);
     expect(shopA.check_every).toBe("1-day");
   });

@@ -152,7 +152,8 @@ describe("a check that cannot read a price", () => {
     ["two prices", edit(PAGE, PRICE_329, "€ 289.00 € 329.00"), "price text is not a price"],
     ["$ 289.00", edit(PAGE, PRICE_329, "$ 289.00"), "price is not in EUR"],
     ["USD 289.00", edit(PAGE, PRICE_329, "USD 289.00"), "price is not in EUR"],
-    ["no #price", edit(PAGE, 'id="price"', 'id="was-price"'), "no element matches #price"],
+    // Was #price: shop A renamed its price element (b27821a); changed with the owner's approval.
+    ["no #amount", edit(PAGE, 'id="amount"', 'id="was-amount"'), "no element matches #amount"],
     ["HTTP 503", { status: 503 }, "HTTP 503"],
     ["a 404 on shop A's fixed URL", { status: 404 }, "HTTP 404"],
     ["a network error", new Error("connect ECONNREFUSED"), "the request failed"],

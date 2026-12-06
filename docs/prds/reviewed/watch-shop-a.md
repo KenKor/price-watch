@@ -667,8 +667,9 @@ Walk sheet, as walked:
     2026-12-04`, in every option.
   - 2026-12-05 `report`:
     - (a): nothing. The claim is `expired` and the user is never told.
-    - (b): `Window closed, not sent: shop-a A-MON27 order A-1000002, claimable until 2026-12-04`. The
-      line repeats on later runs until the state is edited.
+    - (b): under `Window closed, not sent:`, the row
+      `shop-a  A-MON27  order A-1000002  drafted 2026-12-02  claimable until 2026-12-04` (format: the
+      Report section). The row repeats on later runs until the state is edited.
     - (c): shown on the first report after the expiry, then never again.
   - A wrong implementation of (b) that tests only the 3-day list stays green, while the claim
     silently leaves the report on 12-05. The test for item 10 must assert that the 12-05 report line

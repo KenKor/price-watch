@@ -12,7 +12,11 @@ import { type Answer, WATCH, answering, noDriver, noSmtp, pageAt } from "./helpe
 // confirmed `send alerts` emailed the same drop a second time. The expected outcome below is the
 // owner's report as a test; what `check` should do instead is not decided yet.
 describe("price-watch check, shop A's page fails between two readings of the same drop", () => {
-  it("does not make an alerted watch dropped again when the price has not changed", async () => {
+  // Skipped, parked in hospital: https://github.com/KenKor/price-watch/issues/33
+  // This expectation contradicts decision 7 in docs/prds/reviewed/watch-shop-a.md (a stale spell
+  // between two prices below target causes a second alert). The owner has not decided yet whether to
+  // amend decision 7. Un-skip once #33 is resolved.
+  it.skip("does not make an alerted watch dropped again when the price has not changed", async () => {
     const dir = mkdtempSync(join(tmpdir(), "second-alert-"));
     const watchlistPath = join(dir, "watchlist.json");
     const alerted = { ...WATCH, state: "alerted", last_checked: "2026-12-03", last_price: 289 };

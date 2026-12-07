@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CliEnv, main } from "../src/cli.ts";
 
-async function run(argv: string[], watches: unknown[] = []) {
+async function run(argv: string[], watches: unknown[] = [], claims: unknown[] = []) {
   const dir = mkdtempSync(join(tmpdir(), "pw-"));
   const watchlistPath = join(dir, "watchlist.json");
-  if (watches.length > 0) writeFileSync(watchlistPath, JSON.stringify({ watches, claims: [] }));
+  if (watches.length > 0 || claims.length > 0) writeFileSync(watchlistPath, JSON.stringify({ watches, claims }));
   const lines: string[] = [];
   const env: CliEnv = { watchlistPath, shopsDir: "shops", today: "2026-12-03", print: (line) => lines.push(line) };
   const code = await main(argv, env);
@@ -55,6 +55,19 @@ describe("due", () => {
     const { code, out } = await run(["due"], [{ ...watch, shop: "shop-z" }]);
     expect(code).toBe(1);
     expect(out).toMatch(/shop-z/);
+  });
+
+  it("fails clearly on a claim in the old shape", async () => {
+    const old = {
+      shop: "shop-a",
+      product: "A-MON27",
+      purchase: { date: "2026-11-25", paid_price: 329, order_number: "A-1000001" },
+      state: "drafted",
+    };
+    const { code, out } = await run(["due"], [watch], [old]);
+    expect(code).toBe(1);
+    expect(out).toMatch(/watchlist\.json: claims\[0\] is in the old shape/);
+    expect(out).not.toMatch(/due for a price check/);
   });
 });
 

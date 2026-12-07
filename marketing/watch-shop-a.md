@@ -33,7 +33,7 @@ the final say on anything that leaves their machine.
 | notice a drop below what you paid, then remember to file a claim | get a drafted claim the moment a check finds a price-protection drop |
 | let a claim lapse because nobody reminded you | see it in `report` under `Claims closing within 3 days:`, and, if it lapsed, under `Window closed, not sent:` until you record an outcome |
 | retype the order number, prices, name and email into the shop's claim form | approve one send, and price-watch fills the form from the purchase and a fresh check, submits it, and records the shop's reference |
-| get one message per product, or none | get one email that lists every product below its target, and no second email while a product stays there |
+| get one message per product, or none | get one email that lists every product below its target, and no second email while a product stays there, unless a check fails in between (see Honest limits) |
 
 ## Business cases
 
@@ -63,8 +63,9 @@ is clicked, so the same claim is never filed twice.
 ### 3. Buy when the price is right, with one email
 
 A watch carries a target price. A check that finds the product in stock and strictly below target
-marks the watch `dropped`, and `send alerts` puts every dropped watch in one email over SMTP. An alerted watch stays quiet while the price stays below target, and can alert again
-once the price has risen back. A product that is out of stock is noted, but nothing fires: there is
+marks the watch `dropped`, and `send alerts` puts every dropped watch in one email over SMTP. An
+alerted watch stays quiet while the price stays below target, and can alert again once the price
+has risen back, or after a check that could not read the page (see Honest limits). A product that is out of stock is noted, but nothing fires: there is
 nothing to buy at that price.
 
 **Benefit:** time saved watching pages by hand, and less noise: one message per run, not one per
@@ -92,9 +93,10 @@ runs a send, dry runs included, and blocks an agent from creating the approval f
 price-watch checks the approval file itself, the gate holds even for a command the hook does not
 recognise.
 
-**Benefit:** risk removed. A claim nobody approved cannot be unsent, and with these gates nothing
-goes out without the person's approval for that one send, including while an AI coding agent works
-on the code.
+**Benefit:** risk reduced. A claim nobody approved cannot be unsent, so these gates are layered to
+make an unapproved send hard to do by accident, by a person or by an AI coding agent working on the
+code. The hook is a tripwire, not a wall: it matches command lines, and an agent set on evading it
+could get past it. The approval file that price-watch checks itself is the gate that holds.
 
 ### 6. Your data and your tools
 
@@ -125,7 +127,7 @@ and no personal data in files or logs.
 7. As a shopper, I want one email listing every product below its target, so that I can buy at the
    price I set without checking each page.
 8. As a shopper, I want no alert for a product that is out of stock, and no second alert while a
-   price stays below target, so that every alert is worth reading.
+   price stays below target and every check reads the page, so that every alert is worth reading.
 9. As a person running price-watch, I want an unreadable or wrong-product page to show as a stale
    watch with a reason, so that I never act on a price that was not measured.
 10. As a person running price-watch, I want every send to be a dry run until I confirm it with a
@@ -145,7 +147,7 @@ and no personal data in files or logs.
   separate step the person takes after trying the sends against the demo, and it turns on alerts
   and claims together. That step is still open.
 - **You run every send.** Dry runs included. Each confirmed send needs a new approval file, so
-  confirmed sends cannot run unattended from cron. Only `check` can.
+  confirmed sends are not meant to run unattended from cron. Only `check` can.
 - **No built-in scheduler.** You run `check` by hand or from your own cron.
 - **Some things are hand edits in `watchlist.json`.** Recording a claim outcome (refunded, refused or
   expired), retiring a product that has left shop A's page (it stays `stale` until you do), and

@@ -214,7 +214,8 @@ so every shop A watch shares one request.
 - **Out of stock, with a readable price:** the price is recorded and nothing fires. The watch
   becomes `watching`, except an `alerted` watch still below target stays `alerted`. No claim is
   drafted.
-- **No readable price:** the watch becomes `stale` and nothing is recorded.
+- **No readable price:** the watch becomes `stale` and nothing is recorded. A 404 can make it `gone`
+  instead: see **404s and shared pages** below.
 
 An `alerted` watch that goes `stale` and then reads a price below target again becomes `dropped`,
 so it alerts again. That is the decided behaviour, and it is under review.
@@ -353,7 +354,14 @@ Shop A  A-MON27  289.00 (target 299.00)
   `shop-a: dry_run is true in shops/shop-a.yaml; nothing was sent.`, then
   `Not sent (dry run), still dropped:` and the held lines. Those watches stay `dropped`.
 
-A confirmed send refuses with these messages, and keeps your approval file:
+Any send, dry run or confirmed, refuses with exit 1 and keeps your approval file when a `dropped`
+watch names a shop with no shop file, or has no `last_price`:
+
+- `watchlist.json: a watch names shop "<shop>", which has no shop file in shops/; nothing was sent.`
+- `watchlist.json: the dropped watch <shop> <product> has no last_price; nothing was sent.` This
+  happens when a hand edit left out the price.
+
+A confirmed send also refuses with these messages, and keeps your approval file:
 
 - `no confirmation marker: create .price-watch/confirmed to approve this one send`
 - A missing or invalid SMTP setting, followed by `; nothing was sent.`:
@@ -364,8 +372,6 @@ A confirmed send refuses with these messages, and keeps your approval file:
   - `PRICE_WATCH_SMTP_USER and PRICE_WATCH_SMTP_PASS must be set together`
   - `PRICE_WATCH_ALERT_TO must be one bare address, ...`. The same message appears for
     `PRICE_WATCH_ALERT_FROM`.
-- `watchlist.json: the dropped watch <shop> <product> has no last_price; nothing was sent.` This
-  happens when a hand edit left out the price.
 
 The SMTP settings are checked before the approval file. If both are missing, you see the settings
 message first.
@@ -393,7 +399,8 @@ Works on exactly one claim. Before it does anything else, it checks:
 4. The shop file's form templates. It refuses an unknown or malformed `{{ ... }}`.
 
 Each refusal reads `<shop> order <n>: <reason>; nothing was sent.` and exits 1. The claim stays
-`drafted`.
+`drafted`. A shop with no shop file is refused before any of these, with
+`shop "<shop>" has no shop file in shops/; nothing was sent.`
 
 - **Dry run (no `--confirm`):** prints the form as it would be filled, with
   `{{ buyer.full_name }}` and `{{ buyer.email }}` as placeholders. It then prints
@@ -456,7 +463,8 @@ You do, from your own terminal. That includes dry runs.
 
 This repository ships a Claude Code hook (`.claude/hooks/deny-outward-send.sh`). It blocks any agent
 command line that contains `price-watch send` unless it has both `--confirm` and the approval file,
-so an agent cannot run even a dry run. It also blocks an agent from creating or removing the
+so an agent is blocked from running even a dry run. It matches command lines, so it is a tripwire,
+not a wall; price-watch's own check of the approval file is the gate. It also blocks an agent from creating or removing the
 approval file. An agent that wants you to see a dry run asks you to run it.
 
 ### What a confirmed send needs
@@ -488,16 +496,18 @@ The file stays in place when price-watch does not get that far:
 A file that stays in place still approves your next confirmed send. Delete it if you decide not to
 send.
 
-Because each confirmed send uses up the file, a confirmed send cannot run unattended, for example
-from cron.
+Because each confirmed send uses up the file, a confirmed send is not meant to run unattended, for
+example from cron.
 
 ### The kill switch
 
 `dry_run` in a shop file is that shop's kill switch:
 
 - `dry_run: true`: every send for the shop is a dry run, even with `--confirm` and the approval file.
-  The output says why: `shop-a: dry_run is true in shops/shop-a.yaml; nothing was sent.` The approval
-  file is kept, and no SMTP or buyer variables are read. The command exits 0.
+  The output says why: `shop-a: dry_run is true in shops/shop-a.yaml; nothing was sent.` When every
+  shop in the send is held, the approval file is kept, no SMTP or buyer variables are read, and the
+  command exits 0. A `send alerts` that also includes a shop whose kill switch is off sends for that
+  shop and uses up the file.
 - `dry_run: false`, or no `dry_run` line at all: the kill switch is off.
 
 One setting covers both alerts and claims for the shop. In `send alerts`, the kill switch acts per

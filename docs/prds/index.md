@@ -19,7 +19,7 @@
 
 ### implemented/ (1): all tickets closed, suite green, review and docs pending
 
-- [watch-shop-a.md](implemented/watch-shop-a.md) `10/12`: The whole loop for shop A. `check` reads the price and stock from shop A's product page, as its shop file says. A drop below target leads to one batched email alert. A price-protection drop inside a purchase's window leads to a claim draft. `bought` records purchases, a local `report` shows what needs attention, and `send alerts` / `send claim` are dry runs until confirmed, with claims submitted by Playwright. Nothing in `src/` is specific to shop A.
+- [watch-shop-a.md](implemented/watch-shop-a.md) `11/12`: The whole loop for shop A. `check` reads the price and stock from shop A's product page, as its shop file says. A drop below target leads to one batched email alert. A price-protection drop inside a purchase's window leads to a claim draft. `bought` records purchases, a local `report` shows what needs attention, and `send alerts` / `send claim` are dry runs until confirmed, with claims submitted by Playwright. Nothing in `src/` is specific to shop A.
 
 ### blocked/ (0): parked by necessity
 

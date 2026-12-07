@@ -353,7 +353,7 @@ with code 0. `due` SHALL NOT check any price. Arguments after `due` SHALL be ign
 ### Requirement: Commands that do not work yet
 `check` SHALL print that it is not implemented yet and exit with code 1, without reading the watchlist
 or any shop. A missing or unknown command SHALL print the usage line
-`usage: price-watch <due | check | send [--confirm]>` and exit with code 2.
+`usage: price-watch <due | check | report | send [--confirm]>` and exit with code 2.
 
 #### Scenario: check
 - **WHEN** `check` runs
@@ -369,6 +369,11 @@ or any shop. A missing or unknown command SHALL print the usage line
 - **WHEN** price-watch runs with no arguments
 - **THEN** it prints the usage line and exits with code 2
 - Covered by: none
+
+#### Scenario: Usage names report
+- **WHEN** `frobnicate` runs
+- **THEN** it prints exactly `usage: price-watch <due | check | report | send [--confirm]>`
+- Covered by: `test/cli.test.ts` › check and unknown commands › names report in the usage line
 
 ### Requirement: Purchase fields
 A purchase SHALL have `shop`, `product` and `order_number` as non-empty strings, `date` as a calendar

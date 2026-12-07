@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { parse } from "node-html-parser";
 import { describe, expect, it } from "vitest";
-import { loadShops } from "../src/shop.ts";
+import { loadShops, productCheck } from "../src/shop.ts";
 
 const shop = loadShops("shops").find((s) => s.name === "shop-a")!;
 const page = parse(readFileSync("test/fixtures/shop-a-page.html", "utf8"));
@@ -12,6 +12,16 @@ const form = page.querySelector(shop.claim.form.selector);
 describe("shop-a shop file against the recorded page", () => {
   it("finds the price", () => {
     expect(page.querySelector(shop.price.selector)).not.toBeNull();
+  });
+
+  it("finds A-MON27 with the product check", () => {
+    const check = productCheck(shop, "A-MON27");
+    expect(page.querySelector(check)).not.toBeNull();
+  });
+
+  it("does not find another product with the product check", () => {
+    const check = productCheck(shop, "A-MON28");
+    expect(page.querySelector(check)).toBeNull();
   });
 
   it("finds the in-stock marker", () => {

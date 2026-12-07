@@ -1,0 +1,69 @@
+// The real submitter: fills in and submits a shop's claim form in headless Chromium, with Playwright.
+// The browser decides nothing: it types fixed values, clicks, and reads the receipt element's text.
+// Every request to another origin than the product page's is aborted, so a page script can't send the
+// filled-in personal data elsewhere. Playwright is imported only when a claim is actually submitted.
+import type { ClaimSubmission, SubmitOutcome, Submitter } from "./env.ts";
+
+/** How long to wait for the receipt after clicking submit. */
+export const RECEIPT_TIMEOUT_MS = 10_000;
+
+/** How long opening the product page may take. */
+const PAGE_TIMEOUT_MS = 30_000;
+
+export function createBrowserSubmitter(options: { receiptTimeoutMs?: number } = {}): Submitter {
+  const receiptTimeout = options.receiptTimeoutMs ?? RECEIPT_TIMEOUT_MS;
+  return {
+    async submit(submission: ClaimSubmission, beforeClick: () => void): Promise<SubmitOutcome> {
+      const { chromium } = await import("playwright");
+      let browser: Awaited<ReturnType<typeof chromium.launch>>;
+      try {
+        browser = await chromium.launch({ headless: true });
+      } catch {
+        return { clicked: false, reason: "the browser could not be started (is Chromium installed? npx playwright install chromium)" };
+      }
+      try {
+        const origin = new URL(submission.url).origin;
+        const context = await browser.newContext();
+        await context.route("**/*", (route) =>
+          new URL(route.request().url()).origin === origin ? route.continue() : route.abort("blockedbyclient"),
+        );
+        const page = await context.newPage();
+        try {
+          const response = await page.goto(submission.url, { timeout: PAGE_TIMEOUT_MS });
+          if (response !== null && !response.ok()) return { clicked: false, reason: `HTTP ${response.status()}` };
+        } catch {
+          return { clicked: false, reason: "page could not be opened" };
+        }
+
+        const forms = page.locator(submission.formSelector);
+        if ((await forms.count()) === 0) return { clicked: false, reason: "claim form not found" };
+        const form = forms.first();
+        for (const field of submission.fields) {
+          const inputs = form.locator(`[name="${cssString(field.name)}"]`);
+          if ((await inputs.count()) === 0) return { clicked: false, reason: `form field ${field.name} not found` };
+          if (typeof field.value === "boolean") await inputs.first().setChecked(field.value);
+          else await inputs.first().fill(field.value);
+        }
+        const buttons = form.locator(submission.submitSelector);
+        if ((await buttons.count()) === 0) return { clicked: false, reason: "submit button not found" };
+
+        beforeClick();
+        await buttons.first().click();
+        const receipt = page.locator(submission.receiptSelector).first();
+        try {
+          await receipt.waitFor({ state: "visible", timeout: receiptTimeout });
+        } catch {
+          return { clicked: true };
+        }
+        return { clicked: true, receiptText: (await receipt.textContent()) ?? "" };
+      } finally {
+        await browser.close();
+      }
+    },
+  };
+}
+
+/** A value for a double-quoted CSS attribute selector. */
+function cssString(value: string): string {
+  return value.replace(/["\\]/g, "\\$&");
+}

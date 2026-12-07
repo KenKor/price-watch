@@ -1,0 +1,16 @@
+{
+  "watches": [
+    { "shop": "shop-a", "product": "A-MON24", "target_price": 199, "state": "watching", "added": "2026-11-20", "last_checked": "2026-12-14", "last_price": 219 },
+    { "shop": "shop-a", "product": "A-MON27", "target_price": 299, "state": "watching", "added": "2026-12-01", "last_checked": "2026-12-14", "last_price": 309 },
+    { "shop": "shop-a", "product": "A-MON28", "target_price": 349, "state": "stale", "added": "2026-12-10", "last_checked": "2026-12-12", "last_price": 379 }
+  ],
+  "purchases": [
+    { "shop": "shop-a", "product": "A-MON24", "date": "2026-11-20", "paid_price": 229, "order_number": "A-0999990" },
+    { "shop": "shop-a", "product": "A-MON27", "date": "2026-12-01", "paid_price": 329, "order_number": "A-1000001" },
+    { "shop": "shop-a", "product": "A-MON28", "date": "2026-12-10", "paid_price": 379, "order_number": "A-1000002" }
+  ],
+  "claims": [
+    { "shop": "shop-a", "order_number": "A-0999990", "state": "drafted", "drafted": "2026-12-02" },
+    { "shop": "shop-a", "order_number": "A-1000001", "state": "drafted", "drafted": "2026-12-09" }
+  ]
+}

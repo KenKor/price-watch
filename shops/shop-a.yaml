@@ -7,6 +7,7 @@ price:
   url: http://localhost:8080/
   selector: "#price"
   in_stock_when: "#stock"
+  product_check: '#product[data-sku="{{ product }}"]'   # the page must show the watched product
 check_every: 1-day          # how often a watched product is checked
 claim:
   window_days: 14           # price protection: days after the purchase date

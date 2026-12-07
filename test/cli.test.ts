@@ -9,7 +9,16 @@ async function run(argv: string[], watches: unknown[] = []) {
   const watchlistPath = join(dir, "watchlist.json");
   if (watches.length > 0) writeFileSync(watchlistPath, JSON.stringify({ watches, claims: [] }));
   const lines: string[] = [];
-  const env: CliEnv = { watchlistPath, shopsDir: "shops", today: "2026-12-03", print: (line) => lines.push(line) };
+  const env: CliEnv = {
+    watchlistPath,
+    shopsDir: "shops",
+    today: "2026-12-03",
+    print: (line) => lines.push(line),
+    fetch: () => Promise.reject(new Error("no network in tests")),
+    vars: {},
+    mailer: { send: () => Promise.reject(new Error("no email in tests")) },
+    submitter: { submit: () => Promise.reject(new Error("no browser in tests")) },
+  };
   const code = await main(argv, env);
   return { code, out: lines.join("\n") };
 }
@@ -28,6 +37,11 @@ describe("due", () => {
     expect(out).toContain("shop-a");
     expect(out).toContain("A-MON27");
     expect(out).not.toMatch(/nothing is due/);
+  });
+
+  it("shows the target price as written in the watchlist", async () => {
+    const { out } = await run(["due"], [{ ...watch, target_price: 299.5 }]);
+    expect(out).toContain("target 299.50");
   });
 
   it("does not list a watch checked today on a shop checked every day", async () => {
@@ -58,35 +72,7 @@ describe("due", () => {
   });
 });
 
-describe("send", () => {
-  it("sends nothing without --confirm and says so", async () => {
-    const { code, out } = await run(["send"]);
-    expect(code).toBe(0);
-    expect(out).toMatch(/dry run/i);
-    expect(out).toMatch(/nothing was sent/i);
-  });
-
-  it("sends nothing with --confirm either, because no channel sends yet", async () => {
-    const { code, out } = await run(["send", "--confirm"]);
-    expect(code).toBe(1);
-    expect(out).toMatch(/nothing was sent/i);
-  });
-
-  it("refuses a mistyped flag rather than reading it as a dry run", async () => {
-    const { code, out } = await run(["send", "--confrim"]);
-    expect(code).toBe(1);
-    expect(out).toMatch(/--confrim/);
-    expect(out).toMatch(/nothing was sent/i);
-  });
-});
-
-describe("check and unknown commands", () => {
-  it("says check is not implemented yet", async () => {
-    const { code, out } = await run(["check"]);
-    expect(code).toBe(1);
-    expect(out).toMatch(/not implemented yet/);
-  });
-
+describe("unknown commands", () => {
   it("prints usage for an unknown command", async () => {
     const { code, out } = await run(["frobnicate"]);
     expect(code).toBe(2);

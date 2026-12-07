@@ -17,8 +17,8 @@ Two existing CLI assertions change in this list, and the tasks that change them 
   templates against the known placeholders, try every selector once so one that doesn't parse is a
   shop-file error naming the field, and treat a shop as held unless `dry_run` is `false`. Add
   `product_check` to `shops/shop-a.yaml`. Verify with shop tests (missing check, unknown placeholder, a
-  selector that doesn't parse in each selector field, `dry_run` missing, true or false), and add a case to `test/shop-a-page.test.ts` checking that the product
-  check finds `A-MON27` on the recorded page.
+  selector that doesn't parse in each selector field, `dry_run` missing, true or false), and add a case to
+  `test/shop-a-page.test.ts` checking that the product check finds `A-MON27` on the recorded page.
 - [x] 1.4 Add a made-up buyer to `test/fixtures/` for later tests. Verify that it contains only invented
   details on a reserved example domain.
 

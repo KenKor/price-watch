@@ -221,10 +221,12 @@ when you have checked its dry runs and want claims to go to it.
 
 At a released shop, `--confirm` opens the shop's page in headless Chromium, fills in the claim form, submits
 it, and reads the shop's reference from its receipt. It needs Chromium once: `npx playwright install
-chromium`. So that the page can't pass your details on, the browser blocks HTTP(S)
-requests and WebSockets to any address but the shop's own (the origin of its `price.url`), blocks service
-workers, and removes `Worker` and `SharedWorker` from the page, since a WebSocket opened inside a worker would
-slip past the WebSocket block. Other channels, such as DNS prefetch and WebRTC, are not blocked. On success
+chromium`. The browser blocks the HTTP(S) requests and WebSockets the page opens to any address but the
+shop's own (the origin of its `price.url`), blocks service workers, and removes `Worker` and `SharedWorker`
+from the page. These blocks are a tripwire, not a wall: they catch a page script that tries to pass your
+details on in those ways, but a hostile page can get around them (for example with a speculation-rules
+prefetch, a redirect to another site, DNS prefetch or WebRTC). What keeps a claim from going out is the
+held shop and your confirmed send for that one claim, so release a shop only if you trust its page. On success
 the claim becomes `sent`, with today's date and the reference:
 
 ```console

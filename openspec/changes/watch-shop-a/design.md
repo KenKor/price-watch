@@ -90,12 +90,15 @@ other shape is `price text is not a price`. The matched text is never echoed.
 `name` inside `claim.form.selector`, ticks the `true` fields, and clicks `claim.form.submit`. It then waits up
 to 10 s for `claim.receipt.selector` to be visible and returns its text. It reports two distinct outcomes:
 *failed before the click* (the claim stays `drafted`) and *clicked* (with or without receipt text). The
-browser context aborts every HTTP(S) request and closes every WebSocket whose origin is not `price.url`'s,
-blocks service workers, and removes `Worker` and `SharedWorker` from every page and frame with an init
-script, because `routeWebSocket` doesn't see a WebSocket opened inside a worker. So a page script can't send
-the filled-in personal data elsewhere through any of them. Other channels, such as DNS prefetch and WebRTC,
-are not blocked. *Alternative:* an HTTP POST. Rejected:
-Shop A's form posts nothing.
+browser context aborts the HTTP(S) requests the page makes to other origins than `price.url`'s, closes the
+WebSockets it opens to them, blocks service workers, and removes `Worker` and `SharedWorker` from every page
+and frame with an init script, because `routeWebSocket` doesn't see a WebSocket opened inside a worker.
+These blocks are a tripwire, not a wall, like the send hook: they catch a page script that sends the
+filled-in data elsewhere in those ways, but a hostile page can get around them (`_apiConnect()` on a
+WebSocket, a speculation-rules prefetch or prerender, a same-origin request that redirects to another site,
+DNS prefetch, WebRTC). The guards that count are the held shop and the buyer's confirmed send for one claim.
+A local proxy that lets only the shop's host through would make it a wall: #42. *Alternative:* an HTTP POST.
+Rejected: Shop A's form posts nothing.
 
 **10. The form price comes from the HTTP reading.** `send claim` takes its fresh reading through
 `reading.ts`, the same path `check` uses, and then hands fixed values to the browser. The browser fills
@@ -126,9 +129,9 @@ the run.
 - [Order numbers end up in shell history and the hook's denial message, because claims are named by order
   number] → The buyer accepted this. The report and `send claim` output show order numbers only to the buyer.
 - [The page is hostile, as the recorded Shop A page is] → Only the named elements are read, reasons are
-  fixed strings, only the pattern match is taken from the receipt, and the browser aborts HTTP(S) requests
-  and closes WebSockets to other origins, blocks service workers, and removes `Worker` and `SharedWorker`
-  (decision 9 names what is not covered).
+  fixed strings, and only the pattern match is taken from the receipt. In the claim browser, the blocks on
+  other-origin requests, WebSockets and workers are a tripwire a hostile page can get around (decision 9);
+  the held shop and the buyer's confirmed send for one claim are the guards that count.
   A test feeds the recorded page through and checks that a phrase from its hidden notice appears nowhere.
 - [The recorded fixture drifts from the live page] → The existing contract test `test/shop-a-page.test.ts`
   gains the product check.

@@ -4,11 +4,27 @@ import { type Cents, formatCents } from "./money.ts";
 import { type Reader, failureMessage } from "./reading.ts";
 import { SEND_VARS, type SendVars, dryRunNote, sendMode } from "./send.ts";
 import { type FormPlaceholder, PLACEHOLDER, type Shop, isHeld } from "./shop.ts";
-import { type CalendarDate, type Claim, type Purchase, type Watchlist, addDays, purchaseFor } from "./watchlist.ts";
+import {
+  type CalendarDate,
+  type Claim,
+  type Purchase,
+  SATURDAY,
+  SUNDAY,
+  type Watchlist,
+  addDays,
+  purchaseFor,
+  weekday,
+} from "./watchlist.ts";
 
-/** The last claimable day: the purchase date plus the shop's window days, in calendar days. No weekend shift. */
+/**
+ * The last claimable day: the purchase date plus the shop's window days, in calendar days. A Saturday or Sunday
+ * moves to the following Monday; no other day moves, public holidays included.
+ */
 export function lastClaimableDay(purchase: Purchase, shop: Shop): CalendarDate {
-  return addDays(purchase.date, shop.claim.window_days);
+  const day = addDays(purchase.date, shop.claim.window_days);
+  if (weekday(day) === SATURDAY) return addDays(day, 2);
+  if (weekday(day) === SUNDAY) return addDays(day, 1);
+  return day;
 }
 
 /** True from the purchase date through its last claimable day, both included. */

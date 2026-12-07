@@ -231,6 +231,14 @@ export function addDays(date: CalendarDate, days: number): CalendarDate {
   return next.toISOString().slice(0, 10);
 }
 
+export const SUNDAY = 0;
+export const SATURDAY = 6;
+
+/** The day of the week of `date`, from `SUNDAY` (0) to `SATURDAY` (6). */
+export function weekday(date: CalendarDate): number {
+  return new Date(`${date}T00:00:00Z`).getUTCDay();
+}
+
 /** True for a real calendar date written as YYYY-MM-DD. */
 export function isCalendarDate(value: unknown): value is CalendarDate {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

@@ -104,7 +104,8 @@ Its claim window is open through 2026-12-15.
 | `--target <price>` | The target price for a new watch. Without it, the target is the price paid. |
 
 The claim window is calendar days from the purchase date, set by the shop file (`claim.window_days`, 14 for
-Shop A), and its last day counts. A weekend doesn't move it.
+Shop A), and its last day counts. A last day on a Saturday or Sunday moves to the following Monday; a public
+holiday doesn't move it.
 
 - **The product has no watch yet**: `bought` creates one, in state `watching`.
 - **The product already has a watch**: `bought` records only the purchase, and refuses `--target`. To change

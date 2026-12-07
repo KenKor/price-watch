@@ -76,7 +76,8 @@ What the buyer paid for a purchase, in the shop's currency.
 
 **Claim window**:
 The calendar days, counted from the purchase date, during which the shop refunds a price drop. Its last
-day is the purchase date plus the shop's window days, and that day counts.
+day is the purchase date plus the shop's window days, and that day counts. A last day on a Saturday or
+Sunday moves to the following Monday; a public holiday does not move.
 _Avoid_: protection period, 14 days
 
 **Price-protection drop**:

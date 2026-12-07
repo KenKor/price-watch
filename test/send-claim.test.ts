@@ -11,7 +11,14 @@ const drafted = { shop: "shop-a", order_number: "A-1000001", state: "drafted", d
 const SEND = ["send", "claim", "shop-a", "A-1000001"];
 
 function cliWith(
-  options: { claims?: unknown[]; vars?: Record<string, string>; held?: boolean; today?: string; price?: string } = {},
+  options: {
+    claims?: unknown[];
+    vars?: Record<string, string>;
+    held?: boolean;
+    today?: string;
+    price?: string;
+    purchaseDate?: string;
+  } = {},
 ) {
   const cli = testCli({
     vars: options.vars ?? BUYER_VARS,
@@ -19,7 +26,8 @@ function cliWith(
     ...(options.held === false ? { shopsDir: shopsDir({ "shop-a": { held: false } }) } : {}),
   });
   cli.page = shopAPage(options.price ?? "€ 309.00");
-  cli.writeList({ watches: [watch], purchases: [purchase], claims: options.claims ?? [drafted] });
+  const purchases = [{ ...purchase, date: options.purchaseDate ?? purchase.date }];
+  cli.writeList({ watches: [watch], purchases, claims: options.claims ?? [drafted] });
   return cli;
 }
 
@@ -100,6 +108,18 @@ describe("send claim refuses a claim it cannot send", () => {
   it("does not refuse on the last day of the window", async () => {
     const cli = cliWith({ today: "2026-12-15" });
     expect((await cli.run(SEND)).code).toBe(0);
+  });
+
+  it("does not refuse on a last day moved off a weekend, and refuses the day after, naming that Monday", async () => {
+    // 14 days after 2026-12-05 is Saturday 2026-12-19, which moves to Monday 2026-12-21.
+    expect((await cliWith({ purchaseDate: "2026-12-05", today: "2026-12-21" }).run(SEND)).code).toBe(0);
+    const cli = cliWith({ purchaseDate: "2026-12-05", today: "2026-12-22" });
+    const before = cli.listText();
+    const { code, out } = await cli.run(SEND);
+    expect(code).toBe(1);
+    expect(out).toMatch(/window .*closed on 2026-12-21/);
+    expect(cli.requests).toEqual([]);
+    expect(cli.listText()).toBe(before);
   });
 
   it.each([

@@ -259,10 +259,15 @@ export function formatCents(cents: number): string {
 
 /**
  * The last day a purchase can be claimed: its date plus the shop's `claim.window_days`, inclusive,
- * on calendar dates. The window is open while `today <= lastClaimable(...)`.
+ * on calendar dates. A last day that falls on a Saturday or a Sunday moves to the following Monday
+ * (D-5). The window is open while `today <= lastClaimable(...)`.
  */
 export function lastClaimable(purchase: Purchase, shop: Pick<Shop, "claim">): CalendarDate {
-  return addDays(purchase.date, shop.claim.window_days);
+  const last = addDays(purchase.date, shop.claim.window_days);
+  const weekday = new Date(`${last}T00:00:00Z`).getUTCDay();
+  if (weekday === 6) return addDays(last, 2);
+  if (weekday === 0) return addDays(last, 1);
+  return last;
 }
 
 /** `date` plus `days` calendar days. */

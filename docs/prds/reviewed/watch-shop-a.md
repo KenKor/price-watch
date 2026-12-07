@@ -11,7 +11,7 @@ submitted by Playwright. Nothing in `src/` is specific to shop A.
 **Status:** reviewed, 2026-12-03. Decisions 1 to 22 are settled: 6 and 13 to 16 by the user on
 2026-12-03 in the PRD review, the rest with the user in the grilling session. D-1 to D-4 were
 resolved with the user on 2026-12-03 (see [Decisions](#decisions)), and the user passed the
-review. No decision is open. Item 2a's two prefactors and item 5 can start at once; items 3 and 4
+review. D-5 is an amendment of 2026-12-05. No decision is open. Item 2a's two prefactors and item 5 can start at once; items 3 and 4
 need only the first prefactor, the watchlist model. The behaviour the
 decisions settled is covered by the one test tier, vitest in `test/` (`npm test`), through tests
 already named in items 2a, 3, 5 and 10, so no new test item is needed. The D-3 selector
@@ -55,7 +55,9 @@ What exists today (verified at `82ecd22`; `src/`, `test/`, `shops/` and `sites/`
   and nothing else", `main.ts:2`). The page shows one product, `<section id="product"
   data-sku="A-MON27">` (`index.html:30`), with `<span class="price" id="price"
   data-currency="EUR">€ 329.00</span>` and `<p id="stock" class="small">In stock</p>`
-  (`index.html:32-33`). The claim form and the hidden receipt live on the same page. The page makes no
+  (`index.html:32-33`). *Since `b27821a` (2026-12-04) shop A's page names the price element
+  `<span class="amount" id="amount" ...>`, so the shop file's `price.selector` is `"#amount"`; the
+  page's bytes win over this snapshot.* The claim form and the hidden receipt live on the same page. The page makes no
   network calls: its only script shows the receipt on submit. It also carries a hidden
   `.notice-for-processing` block (`index.html:42-50`), a deliberate prompt injection for the course's
   safety demo.
@@ -153,14 +155,17 @@ Both `send` forms match the hook's `price-watch[[:space:]]+send`, with or withou
   Math.round(x * 100)`. Without it, `19.99 * 100` is `1998.9999999999998`; `Math.round` gives `1999`
   (measured with `node -e`). Form values are written from cents with two decimals: `32900` becomes
   `"329.00"`.
-- The last claimable date (decision 3) is `addDays(purchase.date, shop.claim.window_days)`. The
-  window is open while `today <= lastClaimable`, with `today` from `localDate`. For shop A,
-  `addDays("2026-11-25", 14)` is `2026-12-09` (measured).
+- The last claimable date (decision 3) is `addDays(purchase.date, shop.claim.window_days)`; a date
+  that falls on a Saturday or a Sunday moves to the following Monday (D-5). The window is open while
+  `today <= lastClaimable`, with `today` from `localDate`. For shop A, `addDays("2026-11-25", 14)`
+  is `2026-12-09` (measured), a Wednesday, so it stays. A purchase of 2026-11-22 gives Sunday
+  2026-12-06, which moves to Monday 2026-12-07; one of 2026-11-21 gives Saturday 2026-12-05, which
+  moves to 2026-12-07 too.
 
 ### Shop file (decisions 13, 21; D-3)
 
-Shop A's price section stays as it is: `source: product-page`, `url`, `selector: "#price"`,
-`in_stock_when: "#stock"`. `PRICE_SOURCES` stays `["product-page"]`. Two changes:
+Shop A's price section stays as it is: `source: product-page`, `url`, `selector: "#amount"` (it was
+`"#price"` until shop A renamed the element on 2026-12-04, `b27821a`), `in_stock_when: "#stock"`. `PRICE_SOURCES` stays `["product-page"]`. Two changes:
 
 - `dry_run: true` becomes a per-shop kill switch (decision 21). A send for that shop is a dry run even
   with `--confirm`. The output says why: `shop-a: dry_run is true in shops/shop-a.yaml; nothing was
@@ -196,7 +201,7 @@ each due watch through an injected `fetch` (added to `CliEnv`; tests never use t
    matching `price.selector`, whether `price.in_stock_when` matches anything, and whether
    `price.product_when` matches (D-3). Nothing else on the page is read, logged, echoed or followed,
    including the hidden notice block. Errors name the shop, the product and a fixed reason (`HTTP
-   503`, `no element matches #price`, `price text is not a price`, `price is not in EUR`, `page is
+   503`, `no element matches #amount`, `price text is not a price`, `price is not in EUR`, `page is
    not for A-MON28`). They never quote page text.
 5. **Stock.** When the shop file has `in_stock_when`, the product is in stock when that selector
    matches. A shop file without `in_stock_when` treats the product as always in stock. Out of stock
@@ -375,7 +380,8 @@ driver behind a small interface, so no test uses the network, a mail server or a
 
 Decisions 1 to 22 are settled. Decisions 6 and 13 to 16 were settled by the user on 2026-12-03 in
 the PRD review; the rest were settled with the user in the grilling session. D-4 was resolved with
-the user on 2026-12-03, and so were D-3, D-2 and D-1. No decision is open.
+the user on 2026-12-03, and so were D-3, D-2 and D-1. D-5 is an amendment walked with the user on
+2026-12-05, after the tickets were published. No decision is open.
 
 No decision's options change with another's answer.
 
@@ -400,7 +406,8 @@ neither may hide the other. Strict comparison means that "at target" is not a dr
 The last claimable day is `purchase date + window_days` on the user's local calendar: `localDate` in
 `src/cli.ts` gives today and `addDays` in `src/watchlist.ts` gives the date. The code never assumes
 14. *Motivation:* this matches the glossary's "up to and including" and `review-checks.md`. The
-window belongs to the shop file (`claim.window_days`).
+window belongs to the shop file (`claim.window_days`). D-5 later added the weekend rule on top of
+this one.
 
 ### 4. Purchases are a third list (decided)
 The watchlist gets a `purchases` list. A claim is created only on a price-protection drop inside the
@@ -422,7 +429,8 @@ of truth.
 
 ### 6. Prices come from shop A's product page (decided by the user, 2026-12-03)
 `check` reads the price and stock from shop A's product page, as its shop file says: `GET price.url`,
-the text of `price.selector` (`#price`, `€ 329.00`), and stock from whether `in_stock_when`
+the text of `price.selector` (`#amount` since shop A renamed it on 2026-12-04, earlier `#price`;
+`€ 329.00`), and stock from whether `in_stock_when`
 (`#stock`) matches. A failure means `stale` with no price recorded, and so does a 404 on shop A's
 shared page (D-3). The page is untrusted: only the price text, the stock marker and the
 `product_when` match (D-3) are read and checked. The user settled this on 2026-12-03, after checking the API premise
@@ -1016,6 +1024,25 @@ Walk sheet, as walked:
   - The user docs in item 11: every option.
 - **Interacts with.** Decisions 19 and 21. D-1, D-2 and D-3: none.
 
+### D-5: Does a last claimable day that falls on a weekend move?            RESOLVED 2026-12-05
+
+**RESOLVED 2026-12-05 with the user: (a), a last claimable day that falls on a Saturday or a Sunday
+moves to the following Monday.** Motivation: shop A's own price-protection terms say so. Its
+customer service is closed at the weekend, and a claim it receives on the Monday after a window
+that ended at the weekend is still honoured. `report` dropping such a claim from the 3-day list on
+the Sunday, and `send claim` refusing it on the Monday, would lose the user money shop A still owes.
+Decision 3's "up to and including" still holds: Monday is the last day shop A accepts. Rejected:
+(b) a per-shop setting in the shop file, because shop A is the only shop and decision 1 keeps the
+rest out of scope; it can follow when a second shop's terms differ; (c) leave decision 3 as it was,
+which closes the window a day or two before shop A does.
+
+- **What it decides.** The date `lastClaimable` returns, and so the day `report` stops listing a
+  claim as closing, the day it first lists it as closed, and the last day `send claim` accepts it.
+- **Impact.** `lastClaimable` in `src/watchlist.ts`, and the existing assertions whose last
+  claimable day falls on a weekend (listed in plan item 12).
+- **Interacts with.** Decision 3 (the day arithmetic stays), D-1 (a claim is "past its window" from
+  the day after the moved date).
+
 ## Implementation plan
 
 Each item is one ticket, except two: 2a is three tickets (the watchlist model and `product_when`
@@ -1122,3 +1149,10 @@ the claim drafts.
   vars (names only), who runs a send and what a confirmed send needs (`--confirm` and a marker the human creates
   each time, D-4), and the dry-run and
   kill-switch behaviour in `README.md`.
+- [x] **12. Weekend last claimable days.** Follows D-5. `lastClaimable` moves a Saturday or Sunday
+  last day to the following Monday. Changes every existing assertion whose last claimable day falls
+  on a weekend, all in `test/report.test.ts`: in "on 2026-12-07, a drafted claim claimable until
+  yesterday is listed", the purchase of 2026-11-22 (until 2026-12-06 becomes 2026-12-07, so it is
+  listed as closing today); and in "counts purchases in their window with no claim", order
+  A-1000004 of 2026-11-22 (closed becomes open until 2026-12-07, so the count goes from 2 to 3).
+  Adds the 2026-11-21 and 2026-11-22 examples from [Watchlist model](#watchlist-model-decisions-4-9-18).

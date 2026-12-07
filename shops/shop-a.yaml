@@ -5,7 +5,7 @@ currency: EUR
 price:
   source: product-page
   url: http://localhost:8080/
-  selector: "#price"
+  selector: "#amount"
   in_stock_when: "#stock"
   product_when: '#product[data-sku="{{ product }}"]'   # the page counts only if it names the product
 check_every: 1-day          # how often a watched product is checked

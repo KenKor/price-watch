@@ -139,7 +139,7 @@ function checkIntegrity(watchlist: Watchlist, fail: Fail) {
   watchlist.purchases.forEach((purchase, i) => {
     const key = JSON.stringify([purchase.shop, purchase.order_number]);
     if (orders.has(key)) {
-      fail(`purchases[${i}]: order ${purchase.order_number} at ${purchase.shop} is already recorded; an order number names one purchase per shop`);
+      fail(`purchases[${i}]: order number ${purchase.order_number} already names a purchase at ${purchase.shop}; an order number names one purchase per shop`);
     }
     orders.add(key);
   });

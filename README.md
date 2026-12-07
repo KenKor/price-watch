@@ -47,11 +47,11 @@ the same day, it says `nothing is due` and reads nothing.
 |---|---|
 | `watching` | No target drop pending. |
 | `dropped` | An in-stock price strictly below the target was read; its alert is not sent yet. |
-| `alerted` | The alert for this drop was sent. A further fall sends no new alert; a recovery to the target or above goes back to `watching`, and the next drop alerts again. |
+| `alerted` | The alert for this target drop was sent. A further fall sends no new alert; a recovery to the target or above goes back to `watching`, and the next target drop alerts again. |
 | `stale` | The latest reading failed. The next good reading is judged as from `watching`. |
 | `gone` | You say the shop no longer sells the product. price-watch never sets this, and never checks a `gone` watch. Set it by hand. |
 
-A price equal to the target is not a drop. An out-of-stock price is recorded but triggers nothing.
+A price equal to the target is not a target drop. An out-of-stock price is recorded but triggers nothing.
 
 ### Failed readings
 
@@ -62,7 +62,7 @@ reason, which is always one of these, and never text from the page:
 | Reason | What happened |
 |---|---|
 | `HTTP 404` (or another status) | The shop answered with an error. Even a 404 makes the watch `stale`, not `gone`. |
-| `page could not be fetched` | No answer: the site is down, or the network is. |
+| `page could not be fetched` | No answer: the shop's server is down, or the network is. |
 | `page is not for A-MON27` | The page fails the shop file's product check: it shows another product. |
 | `no price on the page` | Nothing matches the shop file's price selector. The page changed: update the shop file. |
 | `price text is not a price` | The price element holds something other than a symbol or code and an amount, such as `from € 289.00` or `1.299,00`. |
@@ -117,7 +117,7 @@ the same order number:
 
 ```console
 $ npx price-watch bought shop-a A-CBL01 --paid 12.50 --order A-1000001 --date 2026-12-01
-order A-1000001 at shop-a is already recorded; an order number names one purchase per shop. Nothing was recorded.
+order number A-1000001 already names a purchase at shop-a; an order number names one purchase per shop. Nothing was recorded.
 ```
 
 ## Alerts: `send alerts`
@@ -221,7 +221,7 @@ when you have checked its dry runs and want claims to go to it.
 
 At a released shop, `--confirm` opens the shop's page in headless Chromium, fills in the claim form, submits
 it, and reads the shop's reference from its receipt. It needs Chromium once: `npx playwright install
-chromium`. The browser can reach only the shop's own site: requests to anywhere else are blocked. On success
+chromium`. The browser can reach only the shop's own web address (the origin of its `price.url`): requests to anywhere else are blocked. On success
 the claim becomes `sent`, with today's date and the reference:
 
 ```console

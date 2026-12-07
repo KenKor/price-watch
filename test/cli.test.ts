@@ -78,4 +78,14 @@ describe("unknown commands", () => {
     expect(code).toBe(2);
     expect(out).toMatch(/usage: price-watch/);
   });
+
+  it.each([["due", "now"], ["check", "--confirm"], ["report", "shop-a"]])(
+    "refuses an extra argument to %s as a usage error: %s",
+    async (command, extra) => {
+      const { code, out } = await run([command, extra]);
+      expect(code).toBe(2);
+      expect(out).toContain(extra);
+      expect(out).toMatch(/usage: price-watch/);
+    },
+  );
 });

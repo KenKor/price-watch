@@ -16,12 +16,15 @@ export function sendMode(options: SendOptions): SendMode {
   return options.confirm === true && options.held === false ? "confirmed" : "dry-run";
 }
 
+/** What an unconfirmed dry run says. */
+export const DRY_RUN_UNCONFIRMED = "Dry run: nothing was sent. A real send needs --confirm.";
+
 /** What a dry run says about why nothing was sent. */
 export function dryRunNote(shop: Shop, options: SendOptions): string {
   if (options.held) {
     return `Dry run: ${shop.name} is held (its shop file keeps it in dry run), so nothing was sent${options.confirm ? ", even with --confirm" : ""}. Only you release a held shop.`;
   }
-  return "Dry run: nothing was sent. A real send needs --confirm.";
+  return DRY_RUN_UNCONFIRMED;
 }
 
 /** The environment variables a send reads. Nothing else reads them, and nothing writes them anywhere. */

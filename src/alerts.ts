@@ -2,7 +2,7 @@
 // It is built from watches alone, so it can carry no order number or price paid.
 import type { MailMessage, Mailer } from "./env.ts";
 import { formatCents } from "./money.ts";
-import { SEND_VARS, type SendVars, dryRunNote, sendMode } from "./send.ts";
+import { DRY_RUN_UNCONFIRMED, SEND_VARS, type SendVars, dryRunNote, sendMode } from "./send.ts";
 import { type Shop, isHeld } from "./shop.ts";
 import type { Watch, Watchlist } from "./watchlist.ts";
 
@@ -78,7 +78,7 @@ export async function sendAlerts(input: SendAlertsInput): Promise<{ code: number
     print("");
     for (const line of email.text.trimEnd().split("\n")) print(line);
     print("");
-    print("Dry run: nothing was sent. A real send needs --confirm.");
+    print(DRY_RUN_UNCONFIRMED);
     return { code: 0 };
   }
 

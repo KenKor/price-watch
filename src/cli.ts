@@ -48,12 +48,15 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
   try {
     switch (command) {
       case "due":
+        noArguments(args);
         return due(env);
       case "check":
+        noArguments(args);
         return await check(env);
       case "bought":
         return bought(args, env);
       case "report":
+        noArguments(args);
         return report(env);
       case "send":
         return await send(args, env);
@@ -71,6 +74,11 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
   }
   env.print(USAGE);
   return 2;
+}
+
+/** `due`, `check` and `report` take no arguments; anything after them is a usage error, never ignored. */
+function noArguments(args: string[]): void {
+  if (args.length > 0) throw new UsageError(`unexpected ${args.join(" ")}\n${USAGE}`);
 }
 
 function due(env: CliEnv): number {

@@ -36,7 +36,7 @@ export function recordPurchase(
   if (date > today) throw new Refusal(`--date ${date} is after today, ${today}. Nothing was recorded.`);
   if (watchlist.purchases.some((p) => p.shop === shop.name && p.order_number === order)) {
     throw new Refusal(
-      `order ${order} at ${shop.name} is already recorded; an order number names one purchase per shop. Nothing was recorded.`,
+      `order number ${order} already names a purchase at ${shop.name}; an order number names one purchase per shop. Nothing was recorded.`,
     );
   }
 

@@ -54,7 +54,7 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
 
 function due(env: CliEnv): number {
   const watchlist = loadWatchlist(env.watchlistPath);
-  const shops = new Map<string, Shop>(loadShops(env.shopsDir).map((shop) => [shop.name, shop]));
+  const shops = shopsByName(env);
   // A gone watch is never checked, so its shop file may have been removed.
   const checked = watchlist.watches.filter((watch) => watch.state !== "gone");
   for (const watch of checked) {
@@ -78,7 +78,7 @@ function due(env: CliEnv): number {
 
 function report(env: CliEnv): number {
   const watchlist = loadWatchlist(env.watchlistPath);
-  const shops = new Map<string, Shop>(loadShops(env.shopsDir).map((shop) => [shop.name, shop]));
+  const shops = shopsByName(env);
   // A purchase's window comes from its shop file; skipping one would hide a claim the person could make.
   for (const purchase of watchlist.purchases) {
     if (!shops.has(purchase.shop)) {
@@ -88,6 +88,11 @@ function report(env: CliEnv): number {
   }
   for (const line of reportLines(watchlist, shops, env.today)) env.print(line);
   return 0;
+}
+
+/** Every shop file in the shops directory, by its `name`. */
+function shopsByName(env: CliEnv): Map<string, Shop> {
+  return new Map(loadShops(env.shopsDir).map((shop) => [shop.name, shop]));
 }
 
 function defaultEnv(): CliEnv {

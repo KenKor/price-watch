@@ -49,7 +49,9 @@ date this change uses.
 ## Impact
 
 - New code: `src/report.ts` (builds the report's lines from the watchlist, the shops and today).
-- Changed code: `src/cli.ts` (the `report` case and the usage line).
+- Changed code: `src/cli.ts` (the `report` case, the usage line, and a shops-by-name helper shared with
+  `due`); `src/watchlist.ts` exports `purchaseKey`, which its reference check already used.
+- `GLOSSARY.md`: "Report" gains the unclaimed-purchase count.
 - Uses from #7: the `purchases` list and the last-claimable-date helper in `src/watchlist.ts`.
 - Tests: a new `test/report.test.ts`. `test/cli.test.ts` gains a case that the usage line names
   `report`; its existing "prints usage for an unknown command" matches only `usage: price-watch` and

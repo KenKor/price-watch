@@ -24,5 +24,5 @@ or any shop. A missing or unknown command SHALL print the usage line
 
 #### Scenario: Usage names report
 - **WHEN** `frobnicate` runs
-- **THEN** the usage line it prints contains `report`
+- **THEN** it prints exactly `usage: price-watch <due | check | report | send [--confirm]>`
 - Covered by: `test/cli.test.ts` › check and unknown commands › names report in the usage line

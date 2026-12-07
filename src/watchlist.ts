@@ -155,7 +155,7 @@ function validateWatchlist(data: unknown, fail: Fail): Watchlist {
  * purchase has at most one claim. Runs after every field rule, so field problems are reported first.
  */
 function checkReferences({ purchases, claims }: Watchlist, fail: Fail) {
-  const key = (shop: string, orderNumber: string) => JSON.stringify([shop, orderNumber]);
+  const key = purchaseKey;
   const purchaseAt = new Map<string, number>();
   purchases.forEach(({ shop, order_number }, i) => {
     const first = purchaseAt.get(key(shop, order_number));
@@ -179,6 +179,11 @@ function checkReferences({ purchases, claims }: Watchlist, fail: Fail) {
     }
     claimAt.set(k, i);
   });
+}
+
+/** A purchase's identity as one string: its exact `(shop, order_number)`, as a claim names it. */
+export function purchaseKey(shop: string, orderNumber: string): string {
+  return JSON.stringify([shop, orderNumber]);
 }
 
 function checkWatch(entry: unknown, at: string, fail: Fail) {

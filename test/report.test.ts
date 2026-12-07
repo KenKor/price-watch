@@ -13,13 +13,16 @@ interface Setup {
   argv?: string[];
   /** Leaves the watchlist file out instead of writing one. */
   noFile?: boolean;
+  /** The watchlist file's exact text, written instead of `watches`, `purchases` and `claims`. */
+  text?: string;
 }
 
 /** Runs `report` on a hand-written watchlist in a temporary directory, against shops/ by default. */
-async function report({ today = "2026-12-07", watches = [], purchases = [], claims = [], shopsDir = "shops", argv = ["report"], noFile = false }: Setup = {}) {
+async function report(setup: Setup = {}) {
+  const { today = "2026-12-07", watches = [], purchases = [], claims = [], shopsDir = "shops", argv = ["report"] } = setup;
   const dir = mkdtempSync(join(tmpdir(), "pw-report-"));
   const watchlistPath = join(dir, "watchlist.json");
-  if (!noFile) writeFileSync(watchlistPath, JSON.stringify({ watches, purchases, claims }));
+  if (!setup.noFile) writeFileSync(watchlistPath, setup.text ?? JSON.stringify({ watches, purchases, claims }));
   const lines: string[] = [];
   const env: CliEnv = { watchlistPath, shopsDir, today, print: (line) => lines.push(line) };
   const code = await main(argv, env);
@@ -36,6 +39,11 @@ function bought(date: string, order: string, claimState?: string) {
   const p = { ...purchase, date, order_number: order };
   const c = claimState === undefined ? [] : [{ ...claim, order_number: order, state: claimState }];
   return { purchase: p, claims: c };
+}
+
+/** The purchases and claims of several `bought` results, as `report` takes them. */
+function lists(all: ReturnType<typeof bought>[]) {
+  return { purchases: all.map((b) => b.purchase), claims: all.flatMap((b) => b.claims) };
 }
 
 /** The lines of one section: those after `heading` up to the next line that does not start with two spaces. */
@@ -78,11 +86,8 @@ describe("report", () => {
 
   it("lists claims closing today and in two days, not in three", async () => {
     // Shop A's 14-day window: bought 11-23, 11-25, 11-26 are claimable until 12-07, 12-09, 12-10.
-    const all = [bought("2026-11-23", "A-1"), bought("2026-11-25", "A-2"), bought("2026-11-26", "A-3")];
-    const { lines } = await report({
-      purchases: all.map((b) => b.purchase),
-      claims: all.map((b) => ({ ...claim, order_number: b.purchase.order_number })),
-    });
+    const all = [bought("2026-11-23", "A-1", "drafted"), bought("2026-11-25", "A-2", "drafted"), bought("2026-11-26", "A-3", "drafted")];
+    const { lines } = await report(lists(all));
     expect(section(lines, "Claims closing within 3 days:")).toEqual([
       "  shop-a  A-MON27  order A-1  drafted 2026-12-02  claimable until 2026-12-07",
       "  shop-a  A-MON27  order A-2  drafted 2026-12-02  claimable until 2026-12-09",
@@ -99,7 +104,7 @@ describe("report", () => {
   it("lists only drafted claims", async () => {
     const states = ["sent", "refunded", "refused", "expired"];
     const all = states.map((state, i) => bought("2026-11-23", `A-${i}`, state));
-    const { lines } = await report({ purchases: all.map((b) => b.purchase), claims: all.flatMap((b) => b.claims) });
+    const { lines } = await report(lists(all));
     expect(section(lines, "Claims closing within 3 days:")).toEqual(["  none"]);
   });
 
@@ -154,7 +159,7 @@ describe("report", () => {
       bought("2026-12-01", "A-4", "sent"), // has a claim
       bought("2026-12-08", "A-5"), // bought after today
     ];
-    const { lines } = await report({ purchases: all.map((b) => b.purchase), claims: all.flatMap((b) => b.claims) });
+    const { lines } = await report(lists(all));
     expect(lines.at(-1)).toBe("Purchases in their window without a claim: 2");
   });
 
@@ -194,13 +199,31 @@ describe("report", () => {
   });
 
   it("leaves the watchlist file as it was", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "pw-report-"));
-    const watchlistPath = join(dir, "watchlist.json");
     // Hand-written, with spacing and a field no saved watchlist would keep, so any rewrite shows.
     const text = `{"watches": [${JSON.stringify(watch)}],\n "purchases": [${JSON.stringify(purchase)}],\n "claims": [${JSON.stringify({ ...claim, note: "by hand" })}]}\n`;
-    writeFileSync(watchlistPath, text);
-    const env: CliEnv = { watchlistPath, shopsDir: "shops", today: "2026-12-07", print: () => {} };
-    expect(await main(["report"], env)).toBe(0);
+    const shopsDir = shopsWithWindow(10);
+    const shopText = readFileSync(join(shopsDir, "shop-a.yaml"), "utf8");
+    const { code, watchlistPath } = await report({ text, shopsDir });
+    expect(code).toBe(0);
     expect(readFileSync(watchlistPath, "utf8")).toBe(text);
+    expect(readFileSync(join(shopsDir, "shop-a.yaml"), "utf8")).toBe(shopText);
+  });
+
+  it("keeps watchlist order within a section", async () => {
+    // Claimable until 12-09, then 12-07: listed as written, not by date.
+    const claims = [bought("2026-11-25", "A-2", "drafted"), bought("2026-11-23", "A-1", "drafted")];
+    const watches = [
+      { ...watch, product: "A-MON28", state: "stale", last_checked: "2026-12-05" },
+      { ...watch, state: "stale", last_checked: "2026-12-01" },
+    ];
+    const { lines } = await report({ ...lists(claims), watches });
+    expect(section(lines, "Claims closing within 3 days:")).toEqual([
+      "  shop-a  A-MON27  order A-2  drafted 2026-12-02  claimable until 2026-12-09",
+      "  shop-a  A-MON27  order A-1  drafted 2026-12-02  claimable until 2026-12-07",
+    ]);
+    expect(section(lines, "Stale watches:")).toEqual([
+      "  shop-a  A-MON28  last good check 2026-12-05",
+      "  shop-a  A-MON27  last good check 2026-12-01",
+    ]);
   });
 });

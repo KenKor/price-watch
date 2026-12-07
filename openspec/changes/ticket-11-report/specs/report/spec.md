@@ -11,9 +11,10 @@ price-protection window is about to close, stale watches, and purchases that cou
 `report` SHALL NOT create, change or delete the watchlist file or any shop file, and SHALL NOT send
 anything. It SHALL exit with code 0 once it has printed the report.
 
-#### Scenario: Watchlist unchanged
+#### Scenario: Watchlist and shop file unchanged
 - **WHEN** `report` runs on an existing watchlist with a watch, a purchase and a drafted claim
-- **THEN** the watchlist file's bytes are the same as before, and it exits with code 0
+- **THEN** the watchlist file's bytes and the shop file's bytes are the same as before, and it exits
+  with code 0
 - Covered by: `test/report.test.ts` › report › leaves the watchlist file as it was
 
 #### Scenario: No watchlist file
@@ -41,6 +42,12 @@ SHALL be ignored.
   `  none`,
   `Purchases in their window without a claim: 0`
 - Covered by: `test/report.test.ts` › report › prints the PRD's 2026-12-07 sample
+
+#### Scenario: Watchlist order
+- **WHEN** the watchlist lists a drafted claim claimable until 2026-12-09 before one claimable until
+  2026-12-07, and a stale watch for `A-MON28` before one for `A-MON27`
+- **THEN** each section lists them in that order, not sorted by date or product
+- Covered by: `test/report.test.ts` › report › keeps watchlist order within a section
 
 #### Scenario: Extra arguments
 - **WHEN** `report --bogus x` runs

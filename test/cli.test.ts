@@ -109,6 +109,6 @@ describe("check and unknown commands", () => {
   it("names report in the usage line", async () => {
     const { code, out } = await run(["frobnicate"]);
     expect(code).toBe(2);
-    expect(out).toMatch(/^usage: price-watch <.*\breport\b.*>$/);
+    expect(out).toBe("usage: price-watch <due | check | report | send [--confirm]>");
   });
 });

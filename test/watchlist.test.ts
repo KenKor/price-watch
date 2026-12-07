@@ -161,7 +161,7 @@ describe("writing the watchlist", () => {
     const loaded = loadWatchlist(
       file({
         version: 2,
-        watches: [watch],
+        watches: [{ ...watch, buyer_email: "made-up@example.invalid" }],
         purchases: [{ ...purchase, buyer_email: "made-up@example.invalid" }],
         claims: [{ ...claim, buyer_name: "Made-up Buyer" }],
       }),

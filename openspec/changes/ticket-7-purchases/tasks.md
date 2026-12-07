@@ -32,7 +32,11 @@ Test names are the ones the spec's `Covered by:` lines cite. Only the two assert
 
 ## Workflow follow-up
 
-- Review with `/code-review` and open the PR with `/pr`; the PR body says it closes #7.
+- Review with `/code-review` and open the PR with `/pr`; the PR body links #7 (already closed by the
+  earlier build on `main`).
 - After the PR merges, archive with `/opsx:archive` in merge order, then verify
   `openspec/specs/watch-tracking/spec.md` has the purchase, reference, writing, money and window
   requirements.
+- In the same archive commit, edit the Purpose of `openspec/specs/watch-tracking/spec.md` (a delta
+  cannot change it) to: "Keeps the person's watchlist of watches, purchases and claims, with their
+  states and dates, and tells them which watches are due for a price check on a given day."

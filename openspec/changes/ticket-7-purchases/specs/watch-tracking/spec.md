@@ -59,8 +59,9 @@ keys SHALL be accepted and dropped.
 
 ### Requirement: Claim fields
 A claim SHALL have `shop` and `order_number` as non-empty strings, which name its purchase, and
-`state` as one of `drafted`, `sent`, `refunded`, `refused`, `expired`. It SHALL NOT carry the
-purchase's product or price. It MAY have `drafted` and `sent` (calendar dates) and `reference` (a
+`state` as one of `drafted`, `sent`, `refunded`, `refused`, `expired`. A claim with a `purchase` or
+`product` key SHALL be rejected (see "A claim in the old embedded shape is rejected"); no other field
+is rejected for being on a claim. It MAY have `drafted` and `sent` (calendar dates) and `reference` (a
 non-empty string); any of these set to `null` SHALL be rejected as present and malformed, not read as
 absent.
 
@@ -309,7 +310,8 @@ SHALL NOT be migrated or changed.
 When price-watch writes the watchlist, it SHALL write a JSON object with `watches`, `purchases` and
 `claims`, indented by two spaces and ending in a newline, each entry holding only the fields this spec
 lists for it. Any other field, such as a buyer's name or email, SHALL NOT be written. Loading what was
-written SHALL give the same watchlist. No command writes the watchlist yet.
+written SHALL give the same watchlist, apart from fields this spec does not list. No command writes
+the watchlist yet.
 
 #### Scenario: Written and loaded again
 - **WHEN** a watchlist with a watch, a purchase and a claim, some optional fields set and some not, is

@@ -88,9 +88,11 @@ Two existing CLI assertions change in this list, and the tasks that change them 
   reference before the click, add the reference after, keep it `drafted` on failures before the click, and
   take only the pattern match from the receipt. Verify with fake-submitter tests for the receipt read, the
   receipt missing (loud warning, exit 1), the form not found, and receipt text around the reference.
-- [x] 7.3 Add the Playwright submitter (add `playwright`): import it lazily, abort requests to other
-  origins, and wait up to 10 s for the receipt. Verify with an integration test that serves
-  `sites/shop-a/index.html` on a free port, submits a claim, and records an `SA-` reference. Skip it when
+- [x] 7.3 Add the Playwright submitter (add `playwright`): import it lazily, abort HTTP(S) requests and
+  close WebSockets to other origins, block service workers, and wait up to 10 s for the receipt. Verify with
+  an integration test that serves `sites/shop-a/index.html` on a free port, submits a claim, and records an
+  `SA-` reference; that a page script's request or WebSocket to another origin never arrives, while a
+  WebSocket to the shop's origin connects; and that no service-worker script is fetched. Skip it when
   Chromium isn't installed.
 - [x] 7.4 Add a README section on sending a claim: dry run first, held shops, and what releasing Shop A
   means and that it is the buyer's step, plus the no-reference warning. Verify that the dry-run example runs

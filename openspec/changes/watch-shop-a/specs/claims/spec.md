@@ -124,3 +124,21 @@ text SHALL appear in output, errors or the watchlist.
 #### Scenario: Receipt with extra text
 - **WHEN** the receipt reads a sentence around `SA-123456`
 - **THEN** only `SA-123456` is stored and printed
+
+### Requirement: The claim browser reaches only the shop's origin over HTTP(S) and WebSocket
+While `send claim` fills in and submits the claim form, the browser SHALL abort every HTTP(S) request and
+close every WebSocket whose origin is not the origin of the shop file's `price.url`, and SHALL block service
+workers. Other channels, such as DNS prefetch and WebRTC, are not covered by this requirement.
+
+#### Scenario: A page script sends the form to another origin
+- **WHEN** the claim page's script sends the filled-in email to another origin, by an HTTP request or over a
+  WebSocket
+- **THEN** nothing reaches the other origin, and the claim is submitted as usual
+
+#### Scenario: A WebSocket to the shop's own origin
+- **WHEN** the claim page opens a WebSocket to the origin of `price.url`
+- **THEN** it connects
+
+#### Scenario: A service worker
+- **WHEN** the claim page registers a service worker
+- **THEN** the registration is blocked and its script is not fetched

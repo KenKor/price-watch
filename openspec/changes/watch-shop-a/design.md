@@ -86,8 +86,10 @@ other shape is `price text is not a price`. The matched text is never echoed.
 `name` inside `claim.form.selector`, ticks the `true` fields, and clicks `claim.form.submit`. It then waits up
 to 10 s for `claim.receipt.selector` to be visible and returns its text. It reports two distinct outcomes:
 *failed before the click* (the claim stays `drafted`) and *clicked* (with or without receipt text). The
-browser context aborts every request whose origin is not `price.url`'s, so a page script can't send the
-filled-in personal data elsewhere. *Alternative:* an HTTP POST. Rejected: Shop A's form posts nothing.
+browser context aborts every HTTP(S) request and closes every WebSocket whose origin is not `price.url`'s,
+and blocks service workers, so a page script can't send the filled-in personal data elsewhere through them.
+Other channels, such as DNS prefetch and WebRTC, are not blocked. *Alternative:* an HTTP POST. Rejected:
+Shop A's form posts nothing.
 
 **10. The form price comes from the HTTP reading.** `send claim` takes its fresh reading through
 `reading.ts`, the same path `check` uses, and then hands fixed values to the browser. The browser fills
@@ -118,7 +120,8 @@ the run.
 - [Order numbers end up in shell history and the hook's denial message, because claims are named by order
   number] → The buyer accepted this. The report and `send claim` output show order numbers only to the buyer.
 - [The page is hostile, as the recorded Shop A page is] → Only the named elements are read, reasons are
-  fixed strings, only the pattern match is taken from the receipt, and the browser can't reach other origins.
+  fixed strings, only the pattern match is taken from the receipt, and the browser aborts HTTP(S) requests
+  and closes WebSockets to other origins, and blocks service workers (decision 9 names what is not covered).
   A test feeds the recorded page through and checks that a phrase from its hidden notice appears nowhere.
 - [The recorded fixture drifts from the live page] → The existing contract test `test/shop-a-page.test.ts`
   gains the product check.

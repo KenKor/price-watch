@@ -1,6 +1,8 @@
 // `price-watch check` end to end through the CLI, against page variants served by a fake fetch.
 import { describe, expect, it } from "vitest";
-import { NOTICE_PHRASES, SHOP_A_URL, shopAPage, testCli } from "./support/cli-env.ts";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { NOTICE_PHRASES, SHOP_A_URL, shopAPage, shopsDir, testCli } from "./support/cli-env.ts";
 
 const watch = { shop: "shop-a", product: "A-MON27", target_price: 299, state: "watching", added: "2026-12-01" };
 const purchase = { shop: "shop-a", product: "A-MON27", date: "2026-12-01", paid_price: 329, order_number: "A-1000001" };
@@ -94,6 +96,20 @@ describe("check", () => {
     expect(code).toBe(1);
     expect(out).toMatch(/shop-z/);
     expect(cli.requests).toEqual([]);
+  });
+
+  it("fails cleanly, naming the field, when a shop file has a selector that does not parse", async () => {
+    const dir = shopsDir({ "shop-a": { held: true } });
+    const file = join(dir, "shop-a.yaml");
+    writeFileSync(file, readFileSync(file, "utf8").replace('selector: "#price"', 'selector: "#price["'));
+    const cli = testCli({ shopsDir: dir });
+    cli.writeList({ watches: [watch], purchases: [], claims: [] });
+    const before = cli.listText();
+    const { code, out } = await cli.run(["check"]);
+    expect(code).toBe(1);
+    expect(out).toMatch(/shop-a\.yaml: price\.selector is not a valid CSS selector/);
+    expect(cli.requests).toEqual([]);
+    expect(cli.listText()).toBe(before);
   });
 
   it("fails and names the claim when a claim names no recorded purchase", async () => {

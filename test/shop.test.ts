@@ -97,4 +97,17 @@ describe("shop files", () => {
   it("holds shop-a", () => {
     expect(isHeld(loadShops("shops").find((s) => s.name === "shop-a")!)).toBe(true);
   });
+
+  it.each([
+    ["price.selector", 'selector: "#price"', 'selector: "#price["'],
+    ["price.in_stock_when", 'selector: "#price"', 'selector: "#price"\n  in_stock_when: "#stock["'],
+    ["price.product_check", `product_check: '#product[data-sku="{{ product }}"]'`, `product_check: '#product[data-sku="{{ product }}"'`],
+    ["claim.form.selector", 'selector: "form#claim"', 'selector: "form#claim::before"'],
+    ["claim.form.submit", 'submit: "button#go"', 'submit: "button:not(#go"'],
+    ["claim.receipt.selector", 'selector: "#thanks"', 'selector: "#thanks["'],
+  ])("refuses a selector that does not parse in %s", (field, from, to) => {
+    expect(VALID).toContain(from);
+    const text = VALID.replace(from, to);
+    expect(() => parseShop("shop-x.yaml", text)).toThrow(new RegExp(`shop-x.yaml: ${field.replaceAll(".", "\\.")} is not a valid CSS selector`));
+  });
 });

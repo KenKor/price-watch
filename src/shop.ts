@@ -2,6 +2,7 @@
 // claim price protection. Shop files are data: shop-specific behaviour lives in shops/<name>.yaml.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parse as parseHtml } from "node-html-parser";
 import { parse } from "yaml";
 
 export const DEFAULT_SHOPS_DIR = "shops";
@@ -153,6 +154,25 @@ export function parseShop(file: string, text: string): Shop {
     new RegExp(receipt.reference_pattern as string);
   } catch {
     fail(`claim.receipt.reference_pattern is not a valid regular expression`);
+  }
+
+  // Try every selector once, so a typo fails here, naming the field, rather than inside every check.
+  const selectors: Array<[string, unknown]> = [
+    ["price.selector", price.selector],
+    ["price.in_stock_when", price.in_stock_when],
+    ["price.product_check", (price.product_check as string).replace(PLACEHOLDER, "A-0")],
+    ["claim.form.selector", form.selector],
+    ["claim.form.submit", form.submit],
+    ["claim.receipt.selector", receipt.selector],
+  ];
+  const probe = parseHtml("");
+  for (const [path, selector] of selectors) {
+    if (typeof selector !== "string") continue;
+    try {
+      probe.querySelector(selector);
+    } catch {
+      fail(`${path} is not a valid CSS selector: ${JSON.stringify(selector)}`);
+    }
   }
 
   if (data.dry_run !== undefined && typeof data.dry_run !== "boolean") fail(`dry_run must be true or false`);

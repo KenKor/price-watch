@@ -186,7 +186,7 @@ describe("price-protection window", () => {
     expect(lastClaimable(purchase, longer)).toBe("2026-12-25");
   });
 
-  // Added under docs/prds/reviewed/watch-shop-a.md, plan item 12 (D-5): the Watchlist model's examples.
+  // Added under docs/prds/implemented/watch-shop-a.md, plan item 12 (D-5): the Watchlist model's examples.
   it.each([
     ["Saturday", "2026-11-21", "2026-12-07"], // 11-21 + 14 is Saturday 12-05
     ["Sunday", "2026-11-22", "2026-12-07"], // 11-22 + 14 is Sunday 12-06

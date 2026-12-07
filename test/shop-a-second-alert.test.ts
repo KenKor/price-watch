@@ -13,7 +13,7 @@ import { type Answer, WATCH, answering, noDriver, noSmtp, pageAt } from "./helpe
 // owner's report as a test; what `check` should do instead is not decided yet.
 describe("price-watch check, shop A's page fails between two readings of the same drop", () => {
   // Skipped, parked in hospital: https://github.com/KenKor/price-watch/issues/33
-  // This expectation contradicts decision 7 in docs/prds/reviewed/watch-shop-a.md (a stale spell
+  // This expectation contradicts decision 7 in docs/prds/implemented/watch-shop-a.md (a stale spell
   // between two prices below target causes a second alert). The owner has not decided yet whether to
   // amend decision 7. Un-skip once #33 is resolved.
   it.skip("does not make an alerted watch dropped again when the price has not changed", async () => {

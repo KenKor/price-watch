@@ -8,15 +8,33 @@ submitted by Playwright. Nothing in `src/` is specific to shop A.
 
 **Issue:** #2
 
-**Status:** reviewed, 2026-12-03. Decisions 1 to 22 are settled: 6 and 13 to 16 by the user on
-2026-12-03 in the PRD review, the rest with the user in the grilling session. D-1 to D-4 were
-resolved with the user on 2026-12-03 (see [Decisions](#decisions)), and the user passed the
-review. D-5 is an amendment of 2026-12-05. No decision is open. Item 2a's two prefactors and item 5 can start at once; items 3 and 4
-need only the first prefactor, the watchlist model. The behaviour the
-decisions settled is covered by the one test tier, vitest in `test/` (`npm test`), through tests
-already named in items 2a, 3, 5 and 10, so no new test item is needed. The D-3 selector
-`#product[data-sku="..."]` was not measured against `node-html-parser` during the walk; item 2a's
-"finds the product" contract case proves it.
+**Status:** implemented, 2026-12-07. The prd-reviewer checked the code on main at `2388b6c`
+against the PRD. Verdict: the code matches every decision (1 to 22, D-1 to D-5), and no code change
+is needed. The suite was green at that sha (287 passed, 1 skipped: the #33 test) and `tsc --noEmit`
+was clean. The reviewer's notes are about PRD text only. Each one is recorded here, and the sections
+themselves are unchanged:
+- Send claim step 5 says `--confirm` on a `dry_run: true` shop is a dry run. The code checks the
+  marker first, for both sends (`src/send.ts`, `guardedSend`), as Send alerts already says. Step 5
+  should read "no `--confirm`, or `--confirm` with the marker on a `dry_run: true` shop".
+- Item 2a's "a missing `#price`" is now "no `#amount`" (shop A's price element since `b27821a`).
+  Item 5's removal of the hook's `rm -f` line was superseded by the PR #22 note in D-4: the hook
+  keeps it for the other outward patterns.
+- "What exists today" describes the code before implementation (verified at `82ecd22`) and is
+  history now.
+- The D-3 selector is proven against `node-html-parser` by `test/shop-a-page.test.ts`.
+
+Items 2a to 8, 10 and 12 are done. Three things stay open:
+- Item 9 ([#16](https://github.com/KenKor/price-watch/issues/16)) is the human's step: shop A keeps
+  `dry_run: true` until then.
+- Item 11 ([#18](https://github.com/KenKor/price-watch/issues/18)) is the user docs, for the
+  `documenter`.
+- Hospital [#33](https://github.com/KenKor/price-watch/issues/33) is outside the plan. It asks
+  whether decision 7 should stop a second alert after a stale spell at the same price. Until the
+  user decides, the code follows decision 7 as written and the #33 test is skipped.
+
+The review history: reviewed 2026-12-03. Decisions 1 to 22 and D-1 to D-4 were settled with the user
+(6 and 13 to 16 in the PRD review, the rest in the grilling session). D-5 is an amendment of
+2026-12-05.
 
 ## Purpose and background
 
@@ -1125,7 +1143,7 @@ the claim drafts.
     true" now expects the filled form before the kill-switch line (step 5: a `dry_run: true` shop's
     dry run prints the form). The other `send claim` cases get a drafted claim and a page to check;
     their assertions are unchanged. (Added by #14's PR, for the user to confirm.)
-- [ ] **8. Playwright submit** ([#15](https://github.com/KenKor/price-watch/issues/15)) (decisions 11, 12, 15, 20; needs 7). Add the `playwright` dependency
+- [x] **8. Playwright submit** ([#15](https://github.com/KenKor/price-watch/issues/15)) (decisions 11, 12, 15, 20; needs 7). Add the `playwright` dependency
   behind an injected form driver; setup needs `npx playwright install chromium`. Use the
   made-up buyer in `test/fixtures/buyer.json` (added by #7). Read the buyer from env vars at send time. Open
   `price.url`. Wait for `receipt.selector` to be visible before matching (the page's hidden

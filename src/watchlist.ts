@@ -1,7 +1,9 @@
-// The watchlist: a local JSON file (git-ignored watchlist.json) with two kinds of entry.
-// A watch follows one product's price against a target; a claim follows one price-protection claim.
+// The watchlist: a local JSON file (git-ignored watchlist.json) with three kinds of entry.
+// A watch follows one product's price against a target; a purchase records one thing bought, whether
+// or not a claim follows; a claim follows one price-protection claim and names its purchase.
 // No personal data beyond what a claim needs: the buyer's name and email are not stored here.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import type { Shop } from "./shop.ts";
 
 export const DEFAULT_WATCHLIST_PATH = "watchlist.json";
 
@@ -28,15 +30,18 @@ export interface Watch {
 }
 
 export interface Purchase {
+  shop: string;
+  product: string;
   date: CalendarDate;
   paid_price: number;
+  /** The shop's order number; with `shop`, it identifies the purchase. */
   order_number: string;
 }
 
 export interface Claim {
+  /** With `order_number`, names the claim's purchase. */
   shop: string;
-  product: string;
-  purchase: Purchase;
+  order_number: string;
   state: ClaimState;
   drafted?: CalendarDate;
   sent?: CalendarDate;
@@ -46,6 +51,7 @@ export interface Claim {
 
 export interface Watchlist {
   watches: Watch[];
+  purchases: Purchase[];
   claims: Claim[];
 }
 
@@ -57,7 +63,7 @@ export function loadWatchlist(path: string = DEFAULT_WATCHLIST_PATH): Watchlist 
   try {
     text = readFileSync(path, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { watches: [], claims: [] };
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { watches: [], purchases: [], claims: [] };
     throw error;
   }
   const fail = (message: string): never => {
@@ -69,17 +75,111 @@ export function loadWatchlist(path: string = DEFAULT_WATCHLIST_PATH): Watchlist 
   } catch {
     return fail("not valid JSON");
   }
-  if (!isRecord(data)) return fail("expected an object with watches and claims");
-  const watches = data.watches ?? [];
-  const claims = data.claims ?? [];
-  if (!Array.isArray(watches)) return fail("watches must be a list");
-  if (!Array.isArray(claims)) return fail("claims must be a list");
-  watches.forEach((entry, i) => checkWatch(entry, `watches[${i}]`, fail));
-  claims.forEach((entry, i) => checkClaim(entry, `claims[${i}]`, fail));
-  return { watches, claims } as Watchlist;
+  return validateWatchlist(data, fail);
 }
 
 type Fail = (message: string) => never;
+
+/**
+ * Writes the watchlist with only the fields the model names, so a field added by hand (such as a
+ * buyer's name or email) is never written. Refuses, leaving the file as it was, a watchlist that
+ * loading would reject.
+ */
+export function saveWatchlist(watchlist: Watchlist, path: string = DEFAULT_WATCHLIST_PATH): void {
+  const data = {
+    watches: watchlist.watches.map((entry) => pick(entry, WATCH_FIELDS)),
+    purchases: watchlist.purchases.map((entry) => pick(entry, PURCHASE_FIELDS)),
+    claims: watchlist.claims.map((entry) => pick(entry, CLAIM_FIELDS)),
+  };
+  validateWatchlist(data, (message) => {
+    throw new WatchlistError(`${path}: ${message}`);
+  });
+  writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`);
+}
+
+// The fields written for each kind, in the order written. Keyed on the type, so a field the type
+// gains and the writer lacks is a type error rather than a field silently dropped.
+type Fields<T> = { [K in keyof Required<T>]: true };
+const WATCH_FIELDS: Fields<Watch> = {
+  shop: true,
+  product: true,
+  target_price: true,
+  state: true,
+  added: true,
+  last_checked: true,
+  last_price: true,
+};
+const PURCHASE_FIELDS: Fields<Purchase> = {
+  shop: true,
+  product: true,
+  date: true,
+  paid_price: true,
+  order_number: true,
+};
+const CLAIM_FIELDS: Fields<Claim> = {
+  shop: true,
+  order_number: true,
+  state: true,
+  drafted: true,
+  sent: true,
+  reference: true,
+};
+
+function pick<T extends object>(entry: T, fields: Fields<T>): Partial<T> {
+  const out: Partial<T> = {};
+  for (const key of Object.keys(fields) as (keyof T)[]) {
+    if (entry[key] !== undefined) out[key] = entry[key];
+  }
+  return out;
+}
+
+/** Checks parsed watchlist data against every rule, reporting the first problem through `fail`. */
+function validateWatchlist(data: unknown, fail: Fail): Watchlist {
+  if (!isRecord(data)) return fail("expected an object with watches, purchases and claims");
+  const watches = data.watches ?? [];
+  const purchases = data.purchases ?? [];
+  const claims = data.claims ?? [];
+  if (!Array.isArray(watches)) return fail("watches must be a list");
+  if (!Array.isArray(purchases)) return fail("purchases must be a list");
+  if (!Array.isArray(claims)) return fail("claims must be a list");
+  watches.forEach((entry, i) => checkWatch(entry, `watches[${i}]`, fail));
+  purchases.forEach((entry, i) => checkPurchase(entry, `purchases[${i}]`, fail));
+  claims.forEach((entry, i) => checkClaim(entry, `claims[${i}]`, fail));
+  const list = { watches, purchases, claims } as Watchlist;
+  checkReferences(list, fail);
+  return list;
+}
+
+/**
+ * A purchase is identified by its exact (shop, order_number); every claim names one purchase, and a
+ * purchase has at most one claim. Runs after every field rule, so field problems are reported first.
+ */
+function checkReferences({ purchases, claims }: Watchlist, fail: Fail) {
+  const key = (shop: string, orderNumber: string) => JSON.stringify([shop, orderNumber]);
+  const purchaseAt = new Map<string, number>();
+  purchases.forEach(({ shop, order_number }, i) => {
+    const first = purchaseAt.get(key(shop, order_number));
+    if (first !== undefined) {
+      fail(`purchases[${i}] has the same shop and order_number as purchases[${first}]: ${shop} ${order_number}`);
+    }
+    purchaseAt.set(key(shop, order_number), i);
+  });
+  const claimAt = new Map<string, number>();
+  claims.forEach(({ shop, order_number }, i) => {
+    const k = key(shop, order_number);
+    if (!purchaseAt.has(k)) {
+      fail(`claims[${i}] names no purchase: none has shop ${shop} and order_number ${order_number}`);
+    }
+    const first = claimAt.get(k);
+    if (first !== undefined) {
+      fail(
+        `claims[${i}] is a second claim for purchase ${shop} ${order_number}, after claims[${first}]; ` +
+          `a purchase has at most one claim`,
+      );
+    }
+    claimAt.set(k, i);
+  });
+}
 
 function checkWatch(entry: unknown, at: string, fail: Fail) {
   if (!isRecord(entry)) return fail(`${at} must be an object`);
@@ -92,16 +192,27 @@ function checkWatch(entry: unknown, at: string, fail: Fail) {
   if (entry.last_price !== undefined) checkPrice(entry, "last_price", at, fail);
 }
 
-function checkClaim(entry: unknown, at: string, fail: Fail) {
+function checkPurchase(entry: unknown, at: string, fail: Fail) {
   if (!isRecord(entry)) return fail(`${at} must be an object`);
   checkString(entry, "shop", at, fail);
   checkString(entry, "product", at, fail);
+  checkDate(entry, "date", at, fail);
+  checkPrice(entry, "paid_price", at, fail);
+  checkString(entry, "order_number", at, fail);
+}
+
+function checkClaim(entry: unknown, at: string, fail: Fail) {
+  if (!isRecord(entry)) return fail(`${at} must be an object`);
+  // Checked first: an old claim has no order_number, and saying so would point its owner the wrong way.
+  if ("purchase" in entry || "product" in entry) {
+    fail(
+      `${at} is in the old shape (it carries purchase or product); ` +
+        `a claim is now {"shop", "order_number", "state"} and names an entry in purchases`,
+    );
+  }
+  checkString(entry, "shop", at, fail);
+  checkString(entry, "order_number", at, fail);
   checkOneOf(entry, "state", CLAIM_STATES, at, fail);
-  const purchase = entry.purchase;
-  if (!isRecord(purchase)) return fail(`${at}.purchase must be an object`);
-  checkDate(purchase, "date", `${at}.purchase`, fail);
-  checkPrice(purchase, "paid_price", `${at}.purchase`, fail);
-  checkString(purchase, "order_number", `${at}.purchase`, fail);
   for (const key of ["drafted", "sent"]) if (entry[key] !== undefined) checkDate(entry, key, at, fail);
   if (entry.reference !== undefined) checkString(entry, "reference", at, fail);
 }
@@ -136,6 +247,29 @@ export function dueWatches(watches: Watch[], checkEveryDays: (shop: string) => n
     if (watch.last_checked === undefined) return true;
     return addDays(watch.last_checked, checkEveryDays(watch.shop)) <= today;
   });
+}
+
+/** An amount of money as whole cents. Compare amounts this way: `19.99 * 100` is 1998.9999999999998. */
+export function toCents(amount: number): number {
+  return Math.round(amount * 100);
+}
+
+/** Whole cents written with two decimals, such as 32900 as "329.00"; for form values. */
+export function formatCents(cents: number): string {
+  // Safe integers only: past 2^53 a whole number is no longer exact, and its last digits would be noise.
+  if (!Number.isSafeInteger(cents) || cents < 0) throw new RangeError(`not whole cents, 0 or more: ${cents}`);
+  return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+}
+
+/**
+ * The last day a purchase can be claimed: its date plus its shop file's `claim.window_days`, inclusive.
+ * Takes the shop file, never a number, so no caller can assume a window length.
+ */
+export function lastClaimable(purchase: Purchase, shop: Shop): CalendarDate {
+  if (shop.name !== purchase.shop) {
+    throw new Error(`a purchase at ${purchase.shop} cannot use the claim window of ${shop.name}`);
+  }
+  return addDays(purchase.date, shop.claim.window_days);
 }
 
 /** `date` plus `days` calendar days. */

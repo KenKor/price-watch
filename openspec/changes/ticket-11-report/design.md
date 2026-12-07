@@ -7,9 +7,9 @@ gets today from `localDate` and injects `today`, `print`, `watchlistPath` and `s
 `CliEnv`. `due` loads every shop file with `loadShops` and matches watches to shops by `name`.
 `src/watchlist.ts` has `loadWatchlist`, `addDays` and `isCalendarDate`.
 
-The report needs the watchlist model from ticket #7: a `purchases` list, claims that name their
-purchase by `(shop, order_number)`, and the last-claimable-date helper (`lastClaimable` in the PRD).
-None of that is on this branch yet (see proposal.md, Requires). Apply this change after #7's.
+#7 (merged and archived at `dfaf30a`) gave the watchlist a `purchases` list, claims that name their
+purchase by `(shop, order_number)`, and `lastClaimable(purchase, shop)` in `src/watchlist.ts`, which
+throws when given another shop's file.
 
 ## Goals / Non-Goals
 
@@ -71,8 +71,6 @@ claim the person never hears about.
 
 ## Risks / Trade-offs
 
-- [#7 not built on this branch] → The tasks start with a gate that fails fast if `purchases` and the
-  last-claimable helper are missing, rather than building a second model here.
 - [Spec conflict at archive] → #9 (`check`) also modifies "Commands that do not work yet". Archive in
   merge order, and rebase this delta on whatever the living spec says by then.
 - [Sample drifts from the PRD] → The sample test is written as a literal block of lines copied from

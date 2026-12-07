@@ -18,8 +18,8 @@ overview locally, without writing or sending anything.
     last claimable date.
   - `Stale watches:` every `stale` watch with its last good check date.
   - A final line, `Purchases in their window without a claim: <n>`.
-- The last claimable date is the purchase date plus the shop file's `claim.window_days`, inclusive
-  (decision 3). No window length is assumed.
+- The last claimable date is watch-tracking's: the purchase date plus the shop file's
+  `claim.window_days`, inclusive (decision 3). No window length is assumed.
 - An empty section prints `none`.
 - `report` writes nothing and sends nothing. It reads the watchlist and the shop files only.
 - The usage line gains `report`.
@@ -29,18 +29,17 @@ overview locally, without writing or sending anything.
 
 ## Requires
 
-The report reads purchases as their own list, and claims that name their purchase by
-`(shop, order_number)`. That model comes from ticket #7 (blocked-by on #11). On this branch #7 has not
-been built and the living spec still has claims that embed their purchase and no `purchases` list.
-The requirements below are written in #7's model. This change can be applied only after #7's change
-is applied, and archived only after #7's change is archived.
+The report reads purchases as their own list, claims that name their purchase by
+`(shop, order_number)`, and the last claimable date. That model comes from ticket #7, merged (#38) and
+archived on this branch at `dfaf30a`; watch-tracking's "A purchase's last claimable date" defines the
+date this change uses.
 
 ## Capabilities
 
 ### New Capabilities
 
 - `report`: the read-only `report` command: which claims, watches and purchases it lists or counts,
-  how it works out a claim's last claimable date, and what it prints.
+  and what it prints.
 
 ### Modified Capabilities
 

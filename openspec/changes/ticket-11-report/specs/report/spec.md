@@ -56,20 +56,9 @@ way `due` does.
 - **THEN** it uses the local date as today and prints it at the start of its output
 - Covered by: none (tests inject today)
 
-### Requirement: Last claimable date
-A purchase's last claimable date SHALL be its date plus its shop file's `claim.window_days` calendar
-days. The purchase SHALL be claimable on every day from its date up to and including that date. No
-window length SHALL be assumed.
-
-#### Scenario: Window from the shop file
-- **WHEN** today is 2026-12-07, a shop's `window_days` is 7, and a drafted claim's purchase is dated
-  2026-12-02
-- **THEN** the claim is listed with `claimable until 2026-12-09`
-- Covered by: `test/report.test.ts` › report › takes the window from the shop file
-
 ### Requirement: Claims closing within 3 days
-The section SHALL list every `drafted` claim whose last claimable date is on or after today and on or
-before today plus 2 days. Each line SHALL hold the shop, the purchase's product, `order
+The section SHALL list every `drafted` claim whose purchase's last claimable date (as watch-tracking
+defines it, from the shop file) is on or after today and on or before today plus 2 days. Each line SHALL hold the shop, the purchase's product, `order
 <order_number>`, `drafted <date>` when the claim has a drafted date, and `claimable until <date>`.
 Claims in any other state SHALL NOT be listed.
 
@@ -79,6 +68,12 @@ Claims in any other state SHALL NOT be listed.
 - **THEN** the claims claimable until 2026-12-07 (today) and 2026-12-09 (today + 2) are listed, and the
   one claimable until 2026-12-10 (today + 3) is not
 - Covered by: `test/report.test.ts` › report › lists claims closing today and in two days, not in three
+
+#### Scenario: Window from the shop file
+- **WHEN** today is 2026-12-07, a shop's `window_days` is 7, and a drafted claim's purchase is dated
+  2026-12-02
+- **THEN** the claim is listed with `claimable until 2026-12-09`
+- Covered by: `test/report.test.ts` › report › takes the window from the shop file
 
 #### Scenario: Window already closed
 - **WHEN** today is 2026-12-07 and a drafted claim's last claimable date is 2026-12-06

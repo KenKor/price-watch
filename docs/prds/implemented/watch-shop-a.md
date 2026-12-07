@@ -23,11 +23,10 @@ themselves are unchanged:
   history now.
 - The D-3 selector is proven against `node-html-parser` by `test/shop-a-page.test.ts`.
 
-Items 2a to 8, 10 and 12 are done. Three things stay open:
+Items 2a to 8 and 10 to 12 are done; item 11's user docs are in `README.md`
+([#18](https://github.com/KenKor/price-watch/issues/18)), written from the code. Two things stay open:
 - Item 9 ([#16](https://github.com/KenKor/price-watch/issues/16)) is the human's step: shop A keeps
   `dry_run: true` until then.
-- Item 11 ([#18](https://github.com/KenKor/price-watch/issues/18)) is the user docs, for the
-  `documenter`.
 - Hospital [#33](https://github.com/KenKor/price-watch/issues/33) is outside the plan. It asks
   whether decision 7 should stop a second alert after a stale spell at the same price. Until the
   user decides, the code follows decision 7 as written and the #33 test is skipped.
@@ -1163,7 +1162,7 @@ the claim drafts.
   the 2026-12-05 report shows `shop-a  A-MON27  order A-1000002  drafted 2026-12-02  claimable until 2026-12-04` for a
   claim drafted 2026-12-02 on a purchase of 2026-11-20 (window 14 days), that it is still there the
   next day, and that it is gone once the state is `expired`.
-- [ ] **11. User docs** ([#18](https://github.com/KenKor/price-watch/issues/18)) (decision 1; `documenter`; needs 2a to 8 and 10, not 9). Document the commands, the env
+- [x] **11. User docs** ([#18](https://github.com/KenKor/price-watch/issues/18)) (decision 1; `documenter`; needs 2a to 8 and 10, not 9). Document the commands, the env
   vars (names only), who runs a send and what a confirmed send needs (`--confirm` and a marker the human creates
   each time, D-4), and the dry-run and
   kill-switch behaviour in `README.md`.

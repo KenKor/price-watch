@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "prices": { "command": "node", "args": ["mcp/price-server.mjs"] }
+  }
+}

@@ -34,7 +34,7 @@ When you change an assertion under authority, cite the authority in a comment ne
 provenance is traceable:
 
 ```ts
-// Changed under docs/prds/reviewed/watch-shop-a.md, plan item 4 (the window counts calendar days, purchase day excluded).
+// Changed under docs/prds/implemented/watch-shop-a.md, plan item 4 (the window counts calendar days, purchase day excluded).
 expect(windowCloses(purchase, shop)).toBe("2026-10-15");
 ```
 

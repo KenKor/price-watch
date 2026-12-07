@@ -41,6 +41,16 @@ describe("report: drafted claims closing soon", () => {
     ]);
   });
 
+  it("lists a claim by its last claimable day moved off a weekend", async () => {
+    // 14 days after 2026-12-05 is Saturday 2026-12-19, which moves to Monday 2026-12-21.
+    const { lines } = await report("2026-12-19", { purchases: [purchase("A-1", "2026-12-05")], claims: [drafted("A-1")] });
+    expect(lines).toEqual([
+      "Closing soon:",
+      "  shop-a  order A-1  A-MON27  last claimable day 2026-12-21",
+      "0 purchases are still in their window with no claim.",
+    ]);
+  });
+
   it("lists a claim whose last claimable day is two days away", async () => {
     const { lines } = await report("2026-12-13", { purchases: [purchase("A-1", "2026-12-01")], claims: [drafted("A-1")] });
     expect(lines[0]).toBe("Closing soon:");

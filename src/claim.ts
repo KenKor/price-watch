@@ -6,9 +6,16 @@ import { SEND_VARS, type SendVars, dryRunNote, sendMode } from "./send.ts";
 import { type FormPlaceholder, PLACEHOLDER, type Shop, isHeld } from "./shop.ts";
 import { type CalendarDate, type Claim, type Purchase, type Watchlist, addDays, purchaseFor } from "./watchlist.ts";
 
-/** The last claimable day: the purchase date plus the shop's window days, in calendar days. No weekend shift. */
+/**
+ * The last claimable day: the purchase date plus the shop's window days, in calendar days. A Saturday or Sunday
+ * moves to the following Monday; no other day moves, public holidays included.
+ */
 export function lastClaimableDay(purchase: Purchase, shop: Shop): CalendarDate {
-  return addDays(purchase.date, shop.claim.window_days);
+  const day = addDays(purchase.date, shop.claim.window_days);
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay(); // 0 is Sunday, 6 is Saturday
+  if (weekday === 6) return addDays(day, 2);
+  if (weekday === 0) return addDays(day, 1);
+  return day;
 }
 
 /** True from the purchase date through its last claimable day, both included. */

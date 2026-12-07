@@ -119,8 +119,23 @@ describe("the claim window", () => {
     expect(lastClaimableDay(purchase, longer)).toBe("2026-12-31");
   });
 
-  it("does not move a last day that falls on a weekend", () => {
-    expect(lastClaimableDay({ ...purchase, date: "2026-12-05" }, shopA)).toBe("2026-12-19");
+  it("moves a last day that falls on a Saturday to the following Monday", () => {
+    const saturdayEnd = { ...purchase, date: "2026-12-05" }; // 14 days later is Saturday 2026-12-19
+    expect(lastClaimableDay(saturdayEnd, shopA)).toBe("2026-12-21");
+    expect(isWindowOpen(saturdayEnd, shopA, "2026-12-21")).toBe(true);
+    expect(isWindowOpen(saturdayEnd, shopA, "2026-12-22")).toBe(false);
+  });
+
+  it("moves a last day that falls on a Sunday to the following Monday", () => {
+    expect(lastClaimableDay({ ...purchase, date: "2026-12-06" }, shopA)).toBe("2026-12-21");
+  });
+
+  it("does not move a last day on a weekday, even a public holiday", () => {
+    expect(lastClaimableDay({ ...purchase, date: "2026-12-11" }, shopA)).toBe("2026-12-25");
+  });
+
+  it("opens the window on a purchase date that falls on a weekend", () => {
+    expect(isWindowOpen({ ...purchase, date: "2026-12-05" }, shopA, "2026-12-05")).toBe(true);
   });
 });
 
@@ -128,6 +143,13 @@ describe("drafting claims", () => {
   it("drafts a claim on a drop on the last day", () => {
     expect(draftClaims(listWith(), shopA, "A-MON27", inStock(30900), "2026-12-15")).toEqual([
       { shop: "shop-a", order_number: "A-1000001", state: "drafted", drafted: "2026-12-15" },
+    ]);
+  });
+
+  it("drafts a claim on a drop on a last day moved off a weekend", () => {
+    const saturdayEnd = { ...purchase, date: "2026-12-05" }; // 14 days later is Saturday 2026-12-19
+    expect(draftClaims(listWith([], [saturdayEnd]), shopA, "A-MON27", inStock(30900), "2026-12-21")).toEqual([
+      { shop: "shop-a", order_number: "A-1000001", state: "drafted", drafted: "2026-12-21" },
     ]);
   });
 

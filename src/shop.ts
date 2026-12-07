@@ -157,6 +157,9 @@ export function parseShop(file: string, text: string): Shop {
   }
 
   // Try every selector once, so a typo fails here, naming the field, rather than inside every check.
+  // These are tried with node-html-parser, which reads the price, stock and product check. The claim form
+  // selectors (form, submit, receipt) run in Playwright, whose engine accepts more, such as
+  // `button:has-text("Send")`: such a selector is refused here although Playwright could run it.
   const selectors: Array<[string, unknown]> = [
     ["price.selector", price.selector],
     ["price.in_stock_when", price.in_stock_when],

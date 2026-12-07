@@ -127,13 +127,20 @@ text SHALL appear in output, errors or the watchlist.
 
 ### Requirement: The claim browser reaches only the shop's origin over HTTP(S) and WebSocket
 While `send claim` fills in and submits the claim form, the browser SHALL abort every HTTP(S) request and
-close every WebSocket whose origin is not the origin of the shop file's `price.url`, and SHALL block service
-workers. Other channels, such as DNS prefetch and WebRTC, are not covered by this requirement.
+close every WebSocket whose origin is not the origin of the shop file's `price.url`, SHALL block service
+workers, and SHALL remove `Worker` and `SharedWorker` from every page and frame before any page script runs,
+because a WebSocket opened inside a worker escapes the WebSocket rule. Other channels, such as DNS prefetch
+and WebRTC, are not covered by this requirement.
 
 #### Scenario: A page script sends the form to another origin
 - **WHEN** the claim page's script sends the filled-in email to another origin, by an HTTP request or over a
   WebSocket
 - **THEN** nothing reaches the other origin, and the claim is submitted as usual
+
+#### Scenario: A page script starts a worker
+- **WHEN** the claim page's script, or a script in a frame it creates, starts a `Worker` or `SharedWorker`
+  that would open a WebSocket to another origin
+- **THEN** no worker starts, nothing reaches the other origin, and the claim is submitted as usual
 
 #### Scenario: A WebSocket to the shop's own origin
 - **WHEN** the claim page opens a WebSocket to the origin of `price.url`

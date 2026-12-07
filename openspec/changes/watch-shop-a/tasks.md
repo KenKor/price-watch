@@ -14,9 +14,10 @@ Two existing CLI assertions change in this list, and the tasks that change them 
   with a round-trip test (load, save, load gives equal data) and a test that a failed write leaves the
   original file intact.
 - [x] 1.3 In the shop-file loader, require `price.product_check` containing `{{ product }}`, check form-field
-  templates against the known placeholders, and treat a shop as held unless `dry_run` is `false`. Add
-  `product_check` to `shops/shop-a.yaml`. Verify with shop tests (missing check, unknown placeholder,
-  `dry_run` missing, true or false), and add a case to `test/shop-a-page.test.ts` checking that the product
+  templates against the known placeholders, try every selector once so one that doesn't parse is a
+  shop-file error naming the field, and treat a shop as held unless `dry_run` is `false`. Add
+  `product_check` to `shops/shop-a.yaml`. Verify with shop tests (missing check, unknown placeholder, a
+  selector that doesn't parse in each selector field, `dry_run` missing, true or false), and add a case to `test/shop-a-page.test.ts` checking that the product
   check finds `A-MON27` on the recorded page.
 - [x] 1.4 Add a made-up buyer to `test/fixtures/` for later tests. Verify that it contains only invented
   details on a reserved example domain.
@@ -89,10 +90,12 @@ Two existing CLI assertions change in this list, and the tasks that change them 
   take only the pattern match from the receipt. Verify with fake-submitter tests for the receipt read, the
   receipt missing (loud warning, exit 1), the form not found, and receipt text around the reference.
 - [x] 7.3 Add the Playwright submitter (add `playwright`): import it lazily, abort HTTP(S) requests and
-  close WebSockets to other origins, block service workers, and wait up to 10 s for the receipt. Verify with
-  an integration test that serves `sites/shop-a/index.html` on a free port, submits a claim, and records an
-  `SA-` reference; that a page script's request or WebSocket to another origin never arrives, while a
-  WebSocket to the shop's origin connects; and that no service-worker script is fetched. Skip it when
+  close WebSockets to other origins, block service workers, remove `Worker` and `SharedWorker` with an init
+  script, and wait up to 10 s for the receipt. Verify with an integration test that serves
+  `sites/shop-a/index.html` on a free port, submits a claim, and records an `SA-` reference; that a page
+  script's request or WebSocket to another origin never arrives, nor one from a blob, same-origin or shared
+  worker, or a worker taken from an iframe, while a WebSocket to the shop's origin connects; and that no
+  service-worker script is fetched. Skip it when
   Chromium isn't installed.
 - [x] 7.4 Add a README section on sending a claim: dry run first, held shops, and what releasing Shop A
   means and that it is the buyer's step, plus the no-reference warning. Verify that the dry-run example runs

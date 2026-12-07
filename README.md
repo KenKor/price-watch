@@ -222,8 +222,9 @@ when you have checked its dry runs and want claims to go to it.
 At a released shop, `--confirm` opens the shop's page in headless Chromium, fills in the claim form, submits
 it, and reads the shop's reference from its receipt. It needs Chromium once: `npx playwright install
 chromium`. So that the page can't pass your details on, the browser blocks HTTP(S)
-requests and WebSockets to any address but the shop's own (the origin of its `price.url`), and blocks
-service workers. Other channels, such as DNS prefetch and WebRTC, are not blocked. On success
+requests and WebSockets to any address but the shop's own (the origin of its `price.url`), blocks service
+workers, and removes `Worker` and `SharedWorker` from the page, since a WebSocket opened inside a worker would
+slip past the WebSocket block. Other channels, such as DNS prefetch and WebRTC, are not blocked. On success
 the claim becomes `sent`, with today's date and the reference:
 
 ```console

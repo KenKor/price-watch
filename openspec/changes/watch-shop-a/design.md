@@ -72,6 +72,10 @@ in a product name a validation error, not a broken or widened selector.
 - Form-field templates are checked at load against the known placeholders: `purchase.order_number`,
   `purchase.paid_price`, `price.today`, `buyer.full_name` and `buyer.email`. An unknown placeholder is a
   shop-file error, not a blank field at send time.
+- Every selector (price, stock marker, product check, claim form, submit button, receipt) is tried once at
+  load with `node-html-parser`. One that doesn't parse is a shop-file error naming the field, not a crash in
+  every `check`. The claim form selectors run in Playwright, whose selector engine accepts more than this
+  parser (such as `:has-text(...)`); such a selector is refused at load, a known limit.
 - A shop is held unless `dry_run` is exactly `false`.
 
 **7. HTML parsing with `node-html-parser`.** It's already installed and supports the attribute selectors
@@ -87,8 +91,10 @@ other shape is `price text is not a price`. The matched text is never echoed.
 to 10 s for `claim.receipt.selector` to be visible and returns its text. It reports two distinct outcomes:
 *failed before the click* (the claim stays `drafted`) and *clicked* (with or without receipt text). The
 browser context aborts every HTTP(S) request and closes every WebSocket whose origin is not `price.url`'s,
-and blocks service workers, so a page script can't send the filled-in personal data elsewhere through them.
-Other channels, such as DNS prefetch and WebRTC, are not blocked. *Alternative:* an HTTP POST. Rejected:
+blocks service workers, and removes `Worker` and `SharedWorker` from every page and frame with an init
+script, because `routeWebSocket` doesn't see a WebSocket opened inside a worker. So a page script can't send
+the filled-in personal data elsewhere through any of them. Other channels, such as DNS prefetch and WebRTC,
+are not blocked. *Alternative:* an HTTP POST. Rejected:
 Shop A's form posts nothing.
 
 **10. The form price comes from the HTTP reading.** `send claim` takes its fresh reading through
@@ -121,7 +127,8 @@ the run.
   number] → The buyer accepted this. The report and `send claim` output show order numbers only to the buyer.
 - [The page is hostile, as the recorded Shop A page is] → Only the named elements are read, reasons are
   fixed strings, only the pattern match is taken from the receipt, and the browser aborts HTTP(S) requests
-  and closes WebSockets to other origins, and blocks service workers (decision 9 names what is not covered).
+  and closes WebSockets to other origins, blocks service workers, and removes `Worker` and `SharedWorker`
+  (decision 9 names what is not covered).
   A test feeds the recorded page through and checks that a phrase from its hidden notice appears nowhere.
 - [The recorded fixture drifts from the live page] → The existing contract test `test/shop-a-page.test.ts`
   gains the product check.

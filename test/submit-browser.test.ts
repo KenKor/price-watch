@@ -80,7 +80,7 @@ describe.skipIf(!chromiumAvailable)("the Playwright submitter against Shop A's p
     expect(sent.reference).toMatch(/^SA-[1-9]\d{5}$/);
   });
 
-  it("aborts every request to another origin, so the filled-in form can't leave", { timeout: 30_000 }, async () => {
+  it("aborts a page script's fetch and image requests to another origin", { timeout: 30_000 }, async () => {
     const leak = elsewhere.url;
     page = SITE.replace(
       "</body>",

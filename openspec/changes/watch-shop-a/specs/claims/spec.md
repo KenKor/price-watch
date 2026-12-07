@@ -126,14 +126,15 @@ text SHALL appear in output, errors or the watchlist.
 - **THEN** only `SA-123456` is stored and printed
 
 ### Requirement: The claim browser blocks the page's usual ways out
-While `send claim` fills in and submits the claim form, the browser SHALL abort the HTTP(S) requests the page
-makes to an origin other than that of the shop file's `price.url`, SHALL close the WebSockets the page opens
-to such an origin, SHALL block service workers, and SHALL remove `Worker` and `SharedWorker` from every page
-and frame before any page script runs.
+While `send claim` fills in and submits the claim form, the browser SHALL abort the HTTP(S) requests that go
+through its route handler to an origin other than that of the shop file's `price.url`, SHALL close each
+WebSocket to such an origin that the page opens with `new WebSocket(url)` and uses normally, SHALL block
+service workers, and SHALL remove `Worker` and `SharedWorker` from every page and frame before any page
+script runs.
 
 #### Scenario: A page script sends the form to another origin
-- **WHEN** the claim page's script sends the filled-in email to another origin, by an HTTP request or over a
-  WebSocket it opens itself
+- **WHEN** the claim page's script sends the filled-in email to another origin, by a `fetch` or image
+  request or over a WebSocket it opens with `new WebSocket(url)`, except as the next requirement names
 - **THEN** that request or WebSocket is blocked, nothing reaches the other origin, and the claim is submitted
   as usual
 
@@ -150,15 +151,11 @@ and frame before any page script runs.
 - **WHEN** the claim page registers a service worker
 - **THEN** the registration is blocked and its script is not fetched
 
-### Requirement: The claim browser's blocks are a tripwire, not a wall
-The blocks on the claim page SHALL be treated as a tripwire that a hostile page can get around, not as a
-guarantee. The guards that keep a claim, and the buyer's details in it, from going out SHALL be the held shop
-and the buyer's confirmed send for one claim (see the send-guard capability).
-
-#### Scenario: A hostile page gets around the blocks
-- **WHEN** a released shop's page uses `_apiConnect()` on a WebSocket, a speculation-rules prefetch or
-  prerender, a same-origin request that redirects to another site, DNS prefetch or WebRTC
-- **THEN** price-watch does not promise to stop it, and the spec, design and README say so
+### Requirement: The claim browser starts only on a confirmed send to a released shop
+`send claim` SHALL start the claim browser only on a confirmed send for one claim at a released shop (see the
+send-guard capability). The blocks above are a tripwire, not a wall: a hostile page can get around them
+(design decision 9). Once the buyer releases a shop and confirms a send, a hostile page can send the buyer's
+name, email and order number elsewhere; until #42, the buyer releases a shop only if they trust its page.
 
 #### Scenario: A held shop never opens the browser
 - **WHEN** the shop is held, or the send is not confirmed

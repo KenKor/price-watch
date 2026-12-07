@@ -225,9 +225,9 @@ chromium`. The browser blocks the HTTP(S) requests and WebSockets the page opens
 shop's own (the origin of its `price.url`), blocks service workers, and removes `Worker` and `SharedWorker`
 from the page. These blocks are a tripwire, not a wall: they catch a page script that tries to pass your
 details on in those ways, but a hostile page can get around them (for example with a speculation-rules
-prefetch, a redirect to another site, DNS prefetch or WebRTC). What keeps a claim from going out is the
-held shop and your confirmed send for that one claim, so release a shop only if you trust its page. On success
-the claim becomes `sent`, with today's date and the reference:
+prefetch, a redirect to another site, DNS prefetch or WebRTC). Once you release a shop and confirm a send, a
+hostile page can send your name, email and order number elsewhere; until #42, release a shop only if you
+trust its page. On success the claim becomes `sent`, with today's date and the reference:
 
 ```console
 Claim sent to shop-a for order A-1000001: reference SA-123456.

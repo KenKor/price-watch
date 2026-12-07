@@ -95,8 +95,7 @@ Two existing CLI assertions change in this list, and the tasks that change them 
   `sites/shop-a/index.html` on a free port, submits a claim, and records an `SA-` reference; that a page
   script's request or WebSocket to another origin never arrives, nor one from a blob, same-origin or shared
   worker, or a worker taken from an iframe, while a WebSocket to the shop's origin connects; and that no
-  service-worker script is fetched. Skip it when
-  Chromium isn't installed.
+  service-worker script is fetched. Skip it when Chromium isn't installed.
 - [x] 7.4 Add a README section on sending a claim: dry run first, held shops, and what releasing Shop A
   means and that it is the buyer's step, plus the no-reference warning. Verify that the dry-run example runs
   as written against `npm run site`.

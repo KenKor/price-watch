@@ -1,11 +1,13 @@
 // The real submitter: fills in and submits a shop's claim form in headless Chromium, with Playwright.
 // The browser decides nothing: it types fixed values, clicks, and reads the receipt element's text.
-// The browser context aborts the HTTP(S) requests the page makes to another origin than the product page's,
-// closes the WebSockets it opens to one, blocks service workers, and removes Worker and SharedWorker from
-// every page and frame (routeWebSocket doesn't see a WebSocket opened inside a worker). These blocks are a
-// tripwire, not a wall: a hostile page can get around them (_apiConnect(), speculation-rules prefetch or
-// prerender, a same-origin redirect to another site, DNS prefetch, WebRTC). The guards that count are the
-// held shop and the buyer's confirmed send for one claim; a proxy that would make this a wall is #42.
+// The browser context aborts the HTTP(S) requests that go through its route handler to another origin than
+// the product page's, closes the WebSockets to one that the page opens with `new WebSocket(url)` and uses
+// normally, blocks service workers, and removes Worker and SharedWorker from every page and frame
+// (routeWebSocket doesn't see a WebSocket opened inside a worker). These blocks are a tripwire, not a wall:
+// a hostile page can get around them (_apiConnect(), speculation-rules prefetch or prerender, a same-origin
+// redirect to another site, DNS prefetch, WebRTC). The held shop and the confirmed send only decide whether
+// this browser starts; once it does, a hostile page can send the buyer's details elsewhere. A proxy that
+// lets only the shop's origin through, which would make this a wall, is #42.
 // Playwright is imported only when a claim is actually submitted.
 import type { ClaimSubmission, SubmitOutcome, Submitter } from "./env.ts";
 

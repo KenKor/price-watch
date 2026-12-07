@@ -125,10 +125,11 @@ The final line SHALL count every purchase whose date is on or before today, whos
 is on or after today, and that has no claim in any state.
 
 #### Scenario: What is counted
-- **WHEN** today is 2026-12-07, the window is 14 days, and there are five purchases: dated 2026-11-30
-  with no claim, 2026-11-23 with no claim (last day today), 2026-11-20 with no claim (closed
-  2026-12-04), 2026-12-01 with a `sent` claim, and 2026-12-08 with no claim (in the future)
-- **THEN** it prints `Purchases in their window without a claim: 2`
+- **WHEN** today is 2026-12-07, the window is 14 days, and there are six purchases: dated 2026-11-30
+  with no claim, 2026-11-23 with no claim (last day today), 2026-12-07 with no claim (bought today),
+  2026-11-20 with no claim (closed 2026-12-04), 2026-12-01 with a `sent` claim, and 2026-12-08 with
+  no claim (in the future)
+- **THEN** it prints `Purchases in their window without a claim: 3`
 - Covered by: `test/report.test.ts` › report › counts purchases in their window that have no claim
 
 ### Requirement: Every purchase names a known shop

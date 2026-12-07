@@ -1029,7 +1029,7 @@ the claim drafts.
   price paid, and print which. Keep an existing watch's target and report a differing `--target` as
   not applied. Record the purchase for a `gone` watch and warn. Print the last claimable date. Tests
   cover each message, and that a purchase is recorded in every case.
-- [ ] **4. `report`** ([#11](https://github.com/KenKor/price-watch/issues/11)) (decisions 1, 3; needs 2a's watchlist model, #7). Show the 3-day claims list (`REPORT_DAYS = 3`, today
+- [x] **4. `report`** ([#11](https://github.com/KenKor/price-watch/issues/11)) (decisions 1, 3; needs 2a's watchlist model, #7). Show the 3-day claims list (`REPORT_DAYS = 3`, today
   included), stale watches with their last good check, and the unclaimed-purchase count. Tests cover
   the boundaries: claimable until today, today + 2 (both listed), and today + 3 (not listed).
   The `Window closed, not sent:` section is item 10.

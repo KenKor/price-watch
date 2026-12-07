@@ -11,7 +11,7 @@ Work each group test-first with `/tdd`. Test names are the `Covered by:` names i
 - [x] 2.1 Create `src/report.ts` with `REPORT_DAYS = 3` and `reportLines(watchlist, shops, today)` printing the header, the claims section, the stale section and the count; verify with `test/report.test.ts` › report › prints the PRD's 2026-12-07 sample, asserting the exact lines from the spec
 - [x] 2.2 Claims section: drafted only, `today <= lastClaimable <= addDays(today, REPORT_DAYS - 1)`, window from the shop file, drafted date left out when absent; verify with the tests "lists claims closing today and in two days, not in three", "does not list a claim whose window has closed", "lists only drafted claims", "takes the window from the shop file" and "leaves out a drafted date the claim does not have"
 - [x] 2.3 Stale section: `stale` watches only, `last good check <date>` or `never checked`; verify with "shows a stale watch with its last good check" (the PRD's 12-04 example), "shows a stale watch that was never checked" and "lists only stale watches"
-- [x] 2.4 Count line: purchases with `date <= today <= lastClaimable` and no claim in any state; verify with "counts purchases in their window that have no claim" (the five-purchase scenario, expecting 2)
+- [x] 2.4 Count line: purchases with `date <= today <= lastClaimable` and no claim in any state; verify with "counts purchases in their window that have no claim" (the six-purchase scenario, expecting 3)
 
 ## 3. Command line
 

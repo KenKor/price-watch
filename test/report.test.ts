@@ -158,9 +158,10 @@ describe("report", () => {
       bought("2026-11-20", "A-3"), // window closed 2026-12-04
       bought("2026-12-01", "A-4", "sent"), // has a claim
       bought("2026-12-08", "A-5"), // bought after today
+      bought("2026-12-07", "A-6"), // bought today: counted
     ];
     const { lines } = await report(lists(all));
-    expect(lines.at(-1)).toBe("Purchases in their window without a claim: 2");
+    expect(lines.at(-1)).toBe("Purchases in their window without a claim: 3");
   });
 
   it("fails clearly on a purchase for a shop without a shop file", async () => {

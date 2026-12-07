@@ -155,7 +155,7 @@ function validateWatchlist(data: unknown, fail: Fail): Watchlist {
  * purchase has at most one claim. Runs after every field rule, so field problems are reported first.
  */
 function checkReferences({ purchases, claims }: Watchlist, fail: Fail) {
-  const key = (shop: string, order: string) => JSON.stringify([shop, order]);
+  const key = (shop: string, orderNumber: string) => JSON.stringify([shop, orderNumber]);
   const purchaseAt = new Map<string, number>();
   purchases.forEach(({ shop, order_number }, i) => {
     const first = purchaseAt.get(key(shop, order_number));
@@ -256,7 +256,8 @@ export function toCents(amount: number): number {
 
 /** Whole cents written with two decimals, such as 32900 as "329.00"; for form values. */
 export function formatCents(cents: number): string {
-  if (!Number.isInteger(cents) || cents < 0) throw new RangeError(`not whole cents, 0 or more: ${cents}`);
+  // Safe integers only: past 2^53 a whole number is no longer exact, and its last digits would be noise.
+  if (!Number.isSafeInteger(cents) || cents < 0) throw new RangeError(`not whole cents, 0 or more: ${cents}`);
   return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
 }
 

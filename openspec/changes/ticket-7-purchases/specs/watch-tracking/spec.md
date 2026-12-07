@@ -247,7 +247,7 @@ No two purchases SHALL have the same `shop` and the same `order_number`; the sec
 rejected, naming both entries, the shop and the order number. Both are compared exactly, case
 included. The same order number at two different shops SHALL be two purchases.
 
-#### Scenario: Same order at the same shop twice
+#### Scenario: Same purchase at the same shop twice
 - **WHEN** `purchases[0]` and `purchases[1]` both have shop `shop-a` and order number `A-1000001`
 - **THEN** loading fails with "purchases[1] has the same shop and order_number as purchases[0]:
   shop-a A-1000001"
@@ -356,8 +356,8 @@ decimal numbers.
 
 ### Requirement: Money is written from cents with two decimals
 An amount in whole cents SHALL be written as its whole units, a point, and exactly two digits of
-cents, with no currency and no thousands separator. Cents that are negative or not whole SHALL be
-refused, not written.
+cents, with no currency and no thousands separator. Cents that are negative, not whole, or too large
+to be held exactly (above 9007199254740991) SHALL be refused, not written.
 
 #### Scenario: Whole amount
 - **WHEN** 32900 cents are written
@@ -370,7 +370,7 @@ refused, not written.
 - Covered by: `test/watchlist.test.ts` › money › formats cents with two decimals
 
 #### Scenario: Cents that are not whole
-- **WHEN** 1999.5 or -1 cents are written
+- **WHEN** 1999.5, -1 or 1e23 cents are written
 - **THEN** writing fails
 - Covered by: `test/watchlist.test.ts` › money › refuses cents that are not whole and 0 or more
 

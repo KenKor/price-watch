@@ -70,7 +70,7 @@ strip a list of known personal fields (a denylist misses the next one). Loading 
 fields, as the baseline says; changing that is not asked and would change `due`'s inputs for nothing.
 
 **Money: `toCents(x) = Math.round(x * 100)` and `formatCents(cents)` by integer arithmetic.**
-`formatCents` throws a `RangeError` unless `Number.isInteger(cents) && cents >= 0`, then writes
+`formatCents` throws a `RangeError` unless `Number.isSafeInteger(cents) && cents >= 0` (whole and exact), then writes
 `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`. Alternative: `(cents /
 100).toFixed(2)`. Not taken: it goes back through a float, which is what cents avoid, and it would
 quietly round a non-whole input instead of refusing it.

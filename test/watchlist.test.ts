@@ -71,9 +71,11 @@ describe("watchlist", () => {
       state: "drafted",
     };
     const path = file({ claims: [old] });
+    const before = readFileSync(path);
     expect(() => loadWatchlist(path)).toThrow(
       `${path}: claims[0] is in the old shape (it carries purchase or product); a claim is now {"shop", "order_number", "state"} and names an entry in purchases`,
     );
+    expect(readFileSync(path).equals(before)).toBe(true);
   });
 
   it("rejects a claim that carries a product", () => {
@@ -201,6 +203,7 @@ describe("money", () => {
   it("refuses cents that are not whole and 0 or more", () => {
     expect(() => formatCents(1999.5)).toThrow(RangeError);
     expect(() => formatCents(-1)).toThrow(RangeError);
+    expect(() => formatCents(1e23)).toThrow(RangeError);
   });
 });
 

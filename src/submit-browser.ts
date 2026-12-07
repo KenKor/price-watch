@@ -1,7 +1,9 @@
 // The real submitter: fills in and submits a shop's claim form in headless Chromium, with Playwright.
 // The browser decides nothing: it types fixed values, clicks, and reads the receipt element's text.
-// Every request to another origin than the product page's is aborted, so a page script can't send the
-// filled-in personal data elsewhere. Playwright is imported only when a claim is actually submitted.
+// So that a page script can't send the filled-in personal data elsewhere, the browser context aborts every
+// HTTP(S) request and closes every WebSocket to another origin than the product page's, and blocks service
+// workers. Other channels (DNS prefetch, WebRTC) are not covered. Playwright is imported only when a claim
+// is actually submitted.
 import type { ClaimSubmission, SubmitOutcome, Submitter } from "./env.ts";
 
 /** How long to wait for the receipt after clicking submit. */
@@ -23,9 +25,13 @@ export function createBrowserSubmitter(options: { receiptTimeoutMs?: number } = 
       }
       try {
         const origin = new URL(submission.url).origin;
-        const context = await browser.newContext();
+        const context = await browser.newContext({ serviceWorkers: "block" });
         await context.route("**/*", (route) =>
           new URL(route.request().url()).origin === origin ? route.continue() : route.abort("blockedbyclient"),
+        );
+        await context.routeWebSocket(
+          (url) => httpOrigin(url) !== origin,
+          (socket) => socket.close({ code: 1008, reason: "blocked by price-watch" }),
         );
         const page = await context.newPage();
         try {
@@ -61,6 +67,14 @@ export function createBrowserSubmitter(options: { receiptTimeoutMs?: number } = 
       }
     },
   };
+}
+
+/** The origin a WebSocket URL would have over HTTP: ws://host:1 is http://host:1, wss:// is https://. */
+function httpOrigin(url: URL): string {
+  const http = new URL(url.href);
+  if (http.protocol === "ws:") http.protocol = "http:";
+  if (http.protocol === "wss:") http.protocol = "https:";
+  return http.origin;
 }
 
 /** A value for a double-quoted CSS attribute selector. */

@@ -1,13 +1,23 @@
 // The real submitter: fills in and submits a shop's claim form in headless Chromium, with Playwright.
 // The browser decides nothing: it types fixed values, clicks, and reads the receipt element's text.
 // So that a page script can't send the filled-in personal data elsewhere, the browser context aborts every
-// HTTP(S) request and closes every WebSocket to another origin than the product page's, and blocks service
-// workers. Other channels (DNS prefetch, WebRTC) are not covered. Playwright is imported only when a claim
-// is actually submitted.
+// HTTP(S) request and closes every WebSocket to another origin than the product page's, blocks service
+// workers, and removes Worker and SharedWorker from every page and frame: a WebSocket opened inside a worker
+// is not seen by routeWebSocket. Other channels (DNS prefetch, WebRTC) are not covered. Playwright is
+// imported only when a claim is actually submitted.
 import type { ClaimSubmission, SubmitOutcome, Submitter } from "./env.ts";
 
 /** How long to wait for the receipt after clicking submit. */
 export const RECEIPT_TIMEOUT_MS = 10_000;
+
+/**
+ * Runs before any page script in every page and frame: removes Worker and SharedWorker, and makes sure the
+ * page can't put them back. routeWebSocket only sees WebSockets the page itself opens.
+ */
+const REMOVE_WORKERS = `for (const name of ["Worker", "SharedWorker"]) {
+  delete globalThis[name];
+  Object.defineProperty(globalThis, name, { value: undefined, writable: false, configurable: false });
+}`;
 
 /** How long opening the product page may take. */
 const PAGE_TIMEOUT_MS = 30_000;
@@ -29,6 +39,7 @@ export function createBrowserSubmitter(options: { receiptTimeoutMs?: number } = 
         await context.route("**/*", (route) =>
           new URL(route.request().url()).origin === origin ? route.continue() : route.abort("blockedbyclient"),
         );
+        await context.addInitScript(REMOVE_WORKERS);
         await context.routeWebSocket(
           (url) => httpOrigin(url) !== origin,
           (socket) => socket.close({ code: 1008, reason: "blocked by price-watch" }),

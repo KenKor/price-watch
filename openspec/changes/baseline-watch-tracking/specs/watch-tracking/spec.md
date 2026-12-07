@@ -55,7 +55,8 @@ that is not a list, SHALL be rejected. Other top-level keys SHALL be accepted an
 ### Requirement: Watch fields
 A watch SHALL have `shop` and `product` as non-empty strings, `target_price` as a number 0 or more,
 `state` as one of `watching`, `dropped`, `alerted`, `stale`, `gone`, and `added` as a calendar date.
-It MAY have `last_checked` (a calendar date) and `last_price` (a number 0 or more).
+It MAY have `last_checked` (a calendar date) and `last_price` (a number 0 or more); either one set to
+`null` SHALL be rejected as present and malformed, not read as absent.
 
 #### Scenario: Watch in an unknown state
 - **WHEN** a watch has state `drafted`
@@ -82,11 +83,17 @@ It MAY have `last_checked` (a calendar date) and `last_price` (a number 0 or mor
 - **THEN** loading fails naming that field
 - Covered by: none
 
+#### Scenario: Optional watch field set to null
+- **WHEN** a watch has `last_checked: null`
+- **THEN** loading fails with "watches[0].last_checked must be a calendar date, YYYY-MM-DD"
+- Covered by: none
+
 ### Requirement: Claim fields
 A claim SHALL have `shop` and `product` as non-empty strings, `state` as one of `drafted`, `sent`,
 `refunded`, `refused`, `expired`, and a `purchase` object with `date` (a calendar date), `paid_price`
 (a number 0 or more) and `order_number` (a non-empty string). It MAY have `drafted` and `sent`
-(calendar dates) and `reference` (a non-empty string).
+(calendar dates) and `reference` (a non-empty string); any of these set to `null` SHALL be rejected
+as present and malformed, not read as absent.
 
 #### Scenario: Claim in an unknown state
 - **WHEN** a claim has state `watching`
@@ -108,6 +115,11 @@ A claim SHALL have `shop` and `product` as non-empty strings, `state` as one of 
 - **THEN** loading fails naming that field
 - Covered by: none
 
+#### Scenario: Optional claim field set to null
+- **WHEN** a claim has `sent: null`
+- **THEN** loading fails with "claims[0].sent must be a calendar date, YYYY-MM-DD"
+- Covered by: none
+
 ### Requirement: Calendar dates
 Every date in the watchlist SHALL be a real calendar date written as `YYYY-MM-DD`. A string in that
 form that names no real day SHALL be rejected.
@@ -120,8 +132,9 @@ form that names no real day SHALL be rejected.
 ### Requirement: Broken watchlist is reported, not guessed at
 A watchlist that is not valid JSON or breaks a shape or field rule SHALL fail to load with a message
 that starts with the watchlist file's path; for a broken entry it SHALL name the entry and field, such
-as `watches[0].state`. Only the first problem SHALL be reported, watches before claims. A command that reads it SHALL print that
-message and exit with code 1.
+as `watches[0].state`. Only the first problem SHALL be reported, in this order: the top level, whether
+`watches` is a list, whether `claims` is a list, then each watch, then each claim. A command that reads
+it SHALL print that message and exit with code 1.
 
 #### Scenario: Not JSON
 - **WHEN** the file holds `{ not json`
@@ -132,6 +145,11 @@ message and exit with code 1.
 #### Scenario: Several broken entries
 - **WHEN** `watches[0]` has an unknown state and `watches[1]` has a malformed date
 - **THEN** only the problem in `watches[0]` is reported
+- Covered by: none
+
+#### Scenario: Broken claims list and broken watch
+- **WHEN** `watches[0]` has an unknown state and `claims` is an object
+- **THEN** loading fails with "claims must be a list", not the problem in `watches[0]`
 - Covered by: none
 
 #### Scenario: due on a broken watchlist
@@ -169,7 +187,8 @@ No command SHALL create, change or delete the watchlist file. The person edits i
 
 ### Requirement: Watches due for a price check
 `due` SHALL list every watch that is not `gone` and either has no `last_checked`, or whose
-`last_checked` plus its shop's `check_every` days is on or before today. A watch's state other than
+`last_checked` plus its shop's `check_every` days is on or before today; a sum after 9999-12-31 SHALL
+count as on or before today. A watch's state other than
 `gone` SHALL NOT affect whether it is due. Valid claims SHALL NOT affect `due`; a claim that breaks a
 field rule fails `due` as any broken watchlist does.
 
@@ -191,6 +210,12 @@ field rule fails `due` as any broken watchlist does.
 #### Scenario: Multi-day interval
 - **WHEN** today is 2026-12-03 and the shop checks every 7 days
 - **THEN** a watch last checked 2026-11-26 is listed and one last checked 2026-11-27 is not
+- Covered by: none
+
+#### Scenario: Interval past the year 9999
+- **WHEN** today is 2026-12-03, the shop checks every 3000000 days, and the watch was last checked
+  2026-12-02
+- **THEN** `due` lists it
 - Covered by: none
 
 #### Scenario: Last checked in the future
@@ -255,7 +280,7 @@ error: the one whose file name sorts last SHALL be used.
 #### Scenario: Shop file that breaks a rule
 - **WHEN** the shops directory holds a shop file missing a required field, or an empty one
 - **THEN** `due` prints that file's error, prefixed with its file name, and exits with code 1
-- Covered by: none at the command level (`test/shop.test.ts` covers the shop file errors themselves)
+- Covered by: none
 
 #### Scenario: Shop file that is not YAML
 - **WHEN** the shops directory holds `bad.yaml` containing `name: [unclosed`

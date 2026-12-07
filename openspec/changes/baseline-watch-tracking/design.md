@@ -59,6 +59,11 @@ what the code does.
     message and exit code 1. A shop file that is not valid YAML ends the same way; that case is in
     the spec ("due loads every shop file first"), since review on #37 held that a baseline records
     what the code does, crashes included. These two are not in the spec yet.
+  - A shop's `check_every` may be any positive whole number of days. When a watch's `last_checked`
+    plus that interval passes 275760-09-13, the latest date JavaScript can hold (from 2026-12-02,
+    99,979,212 days or more), `due` ends with an uncaught `RangeError: Invalid time value`. Up to
+    that point the spec holds; past 9999-12-31 the watch is listed as due (see "Watches due for a
+    price check"). Found by the pr-reviewer gate on #37; kept out of the spec beside the two above.
   - The watchlist comment says the buyer's name and email are not stored there, but nothing rejects
     them: unknown fields are accepted (see "States and dates are taken as written").
   - GLOSSARY.md says a dry run "shows what would go out"; today's dry run only says nothing was sent,

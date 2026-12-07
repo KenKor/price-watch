@@ -56,7 +56,9 @@ what the code does.
   instead, so a ticket can decide what they should be:
   - A watchlist read error other than a missing file (a directory, no permission) and a missing
     shops directory are not handled: the command ends with an uncaught Node error rather than a
-    message and exit code 1. Specifying a crash as a requirement would make it a contract.
+    message and exit code 1. A shop file that is not valid YAML ends the same way; that case is in
+    the spec ("due loads every shop file first"), since review on #37 held that a baseline records
+    what the code does, crashes included. These two are not in the spec yet.
   - The watchlist comment says the buyer's name and email are not stored there, but nothing rejects
     them: unknown fields are accepted (see "States and dates are taken as written").
   - GLOSSARY.md says a dry run "shows what would go out"; today's dry run only says nothing was sent,

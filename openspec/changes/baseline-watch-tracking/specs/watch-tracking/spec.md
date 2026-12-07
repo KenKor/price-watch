@@ -24,7 +24,7 @@ file that does not exist SHALL be read as an empty watchlist: no watches and no 
 ### Requirement: Watchlist shape
 The watchlist SHALL be a JSON object with a `watches` list and a `claims` list. A missing or null
 `watches` or `claims` SHALL be read as an empty list. Any other top level, or a `watches` or `claims`
-that is not a list, SHALL be rejected.
+that is not a list, SHALL be rejected. Other top-level keys SHALL be accepted and dropped.
 
 #### Scenario: Watches and claims load
 - **WHEN** the file holds an object with one valid watch and one valid claim
@@ -45,6 +45,11 @@ that is not a list, SHALL be rejected.
 #### Scenario: watches is not a list
 - **WHEN** `watches` is an object
 - **THEN** loading fails with "watches must be a list"
+- Covered by: none
+
+#### Scenario: Unknown top-level key
+- **WHEN** the file holds `{"watches": [], "claims": [], "version": 2}`
+- **THEN** it loads with no error, and the loaded watchlist has only `watches` and `claims`
 - Covered by: none
 
 ### Requirement: Watch fields
@@ -165,7 +170,8 @@ No command SHALL create, change or delete the watchlist file. The person edits i
 ### Requirement: Watches due for a price check
 `due` SHALL list every watch that is not `gone` and either has no `last_checked`, or whose
 `last_checked` plus its shop's `check_every` days is on or before today. A watch's state other than
-`gone` SHALL NOT affect whether it is due. Claims SHALL NOT affect `due`.
+`gone` SHALL NOT affect whether it is due. Valid claims SHALL NOT affect `due`; a claim that breaks a
+field rule fails `due` as any broken watchlist does.
 
 #### Scenario: Never checked
 - **WHEN** a `watching` watch has no `last_checked`
@@ -203,6 +209,12 @@ No command SHALL create, change or delete the watchlist file. The person edits i
 - **THEN** `due` lists it, the same as a `watching` watch
 - Covered by: none
 
+#### Scenario: Claim in an unknown state
+- **WHEN** the watchlist has a due watch and a claim in state `nope`
+- **THEN** `due` prints the path-prefixed message naming `claims[0].state`, lists nothing, and exits with
+  code 1
+- Covered by: none
+
 ### Requirement: Today is the local calendar date
 `due` SHALL take today as the date on the person's own computer's calendar, `YYYY-MM-DD`, not the UTC
 date.
@@ -216,8 +228,7 @@ date.
 `due` SHALL read every shop file in `shops/` and match a watch's `shop` to a shop file's `name` field.
 If a watch that is not `gone` names a shop with no shop file, `due` SHALL print an error naming the
 watchlist path, the shop and the shops directory, and exit with code 1. A `gone` watch SHALL NOT need a
-shop file. An invalid shop file SHALL fail `due` with that shop file's error and exit code 1, even when
-no watch names it.
+shop file.
 
 #### Scenario: Shop without a shop file
 - **WHEN** a `watching` watch names `shop-z` and there is no shop file for it
@@ -234,16 +245,35 @@ no watch names it.
 - **THEN** `due` reports that `shop-a` has no shop file and exits with code 1
 - Covered by: none
 
-#### Scenario: Invalid shop file
-- **WHEN** the shops directory holds a shop file missing a required field
-- **THEN** `due` prints that file's error and exits with code 1
+### Requirement: due loads every shop file first
+`due` SHALL load every shop file (`*.yaml`, `*.yml`) in the shops directory before listing anything,
+even those no watch names. A file that is valid YAML but breaks a shop-file rule SHALL make `due` print
+that file's error and exit with code 1. A file that is not valid YAML SHALL end `due` with an uncaught
+parse error whose message does not name the file. Two shop files with the same `name` SHALL give no
+error: the one whose file name sorts last SHALL be used.
+
+#### Scenario: Shop file that breaks a rule
+- **WHEN** the shops directory holds a shop file missing a required field, or an empty one
+- **THEN** `due` prints that file's error, prefixed with its file name, and exits with code 1
 - Covered by: none at the command level (`test/shop.test.ts` covers the shop file errors themselves)
+
+#### Scenario: Shop file that is not YAML
+- **WHEN** the shops directory holds `bad.yaml` containing `name: [unclosed`
+- **THEN** `due` ends with an uncaught YAML parse error and a stack trace, neither of which names
+  `bad.yaml`
+- Covered by: none
+
+#### Scenario: Two shop files with one name
+- **WHEN** `a.yaml` and `b.yaml` both have `name: shop-a`, `a.yaml` checks every 1 day and `b.yaml`
+  every 7 days, and a watch for `shop-a` was last checked yesterday
+- **THEN** `due` reports no error and uses `b.yaml`: nothing is due
+- Covered by: none
 
 ### Requirement: What due prints
 When no watch is due, `due` SHALL print `<today>: nothing is due.` and exit with code 0. Otherwise it
 SHALL print `<today>: <n> due for a price check:` and then one line per due watch, in watchlist order,
 with its shop, product, target price, and either `never checked` or `last checked <date>`, and exit
-with code 0. `due` SHALL NOT check any price.
+with code 0. `due` SHALL NOT check any price. Arguments after `due` SHALL be ignored.
 
 #### Scenario: Empty watchlist
 - **WHEN** `due` runs with no watchlist file
@@ -256,6 +286,11 @@ with code 0. `due` SHALL NOT check any price.
   `  shop-a  A-MON27  target 299  (never checked)` and a line ending `(last checked 2026-12-02)`
 - Covered by: none for the exact lines; `test/cli.test.ts` › due › lists a watch that has never been
   checked checks only that the shop and product appear
+
+#### Scenario: Extra arguments
+- **WHEN** `due --bogus x` runs
+- **THEN** it behaves as `due` and exits with code 0
+- Covered by: none
 
 ### Requirement: Commands that do not work yet
 `check` SHALL print that it is not implemented yet and exit with code 1, without reading the watchlist

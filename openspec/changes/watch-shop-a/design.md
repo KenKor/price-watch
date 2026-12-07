@@ -72,6 +72,10 @@ in a product name a validation error, not a broken or widened selector.
 - Form-field templates are checked at load against the known placeholders: `purchase.order_number`,
   `purchase.paid_price`, `price.today`, `buyer.full_name` and `buyer.email`. An unknown placeholder is a
   shop-file error, not a blank field at send time.
+- Every selector (price, stock marker, product check, claim form, submit button, receipt) is tried once at
+  load with `node-html-parser`. One that doesn't parse is a shop-file error naming the field, not a crash in
+  every `check`. The claim form selectors run in Playwright, whose selector engine accepts more than this
+  parser (such as `:has-text(...)`); such a selector is refused at load, a known limit.
 - A shop is held unless `dry_run` is exactly `false`.
 
 **7. HTML parsing with `node-html-parser`.** It's already installed and supports the attribute selectors
@@ -86,8 +90,18 @@ other shape is `price text is not a price`. The matched text is never echoed.
 `name` inside `claim.form.selector`, ticks the `true` fields, and clicks `claim.form.submit`. It then waits up
 to 10 s for `claim.receipt.selector` to be visible and returns its text. It reports two distinct outcomes:
 *failed before the click* (the claim stays `drafted`) and *clicked* (with or without receipt text). The
-browser context aborts every request whose origin is not `price.url`'s, so a page script can't send the
-filled-in personal data elsewhere. *Alternative:* an HTTP POST. Rejected: Shop A's form posts nothing.
+browser context aborts the HTTP(S) requests that go through its route handler to other origins than
+`price.url`'s, closes the WebSockets to them that the page opens with `new WebSocket(url)` and uses normally,
+blocks service workers, and removes `Worker` and `SharedWorker` from every page and frame with an init
+script, because `routeWebSocket` doesn't see a WebSocket opened inside a worker. These blocks are a
+tripwire, not a wall, like the send hook: they catch a page script that sends the filled-in data elsewhere
+in those ways, but a hostile page can get around them (`_apiConnect()` on a WebSocket, a speculation-rules
+prefetch or prerender, a same-origin request that redirects to another site, DNS prefetch, WebRTC). The held
+shop and the buyer's confirmed send for one claim decide whether the browser starts at all. Once the buyer
+releases a shop and confirms a send, a hostile page can send the buyer's name, email and order number
+elsewhere, so until #42 the buyer releases a shop only if they trust its page. A local proxy that lets only
+the shop's origin through would make the blocks a wall: #42. *Alternative:* an HTTP POST. Rejected: Shop A's
+form posts nothing.
 
 **10. The form price comes from the HTTP reading.** `send claim` takes its fresh reading through
 `reading.ts`, the same path `check` uses, and then hands fixed values to the browser. The browser fills
@@ -118,7 +132,11 @@ the run.
 - [Order numbers end up in shell history and the hook's denial message, because claims are named by order
   number] → The buyer accepted this. The report and `send claim` output show order numbers only to the buyer.
 - [The page is hostile, as the recorded Shop A page is] → Only the named elements are read, reasons are
-  fixed strings, only the pattern match is taken from the receipt, and the browser can't reach other origins.
+  fixed strings, and only the pattern match is taken from the receipt. In the claim browser, the blocks on
+  other-origin requests, WebSockets and workers are a tripwire a hostile page can get around (decision 9).
+  The held shop and the buyer's confirmed send for one claim keep the browser from starting; once the buyer
+  releases a shop and confirms a send, a hostile page can send their name, email and order number
+  elsewhere, so until #42 the buyer releases a shop only if they trust its page.
   A test feeds the recorded page through and checks that a phrase from its hidden notice appears nowhere.
 - [The recorded fixture drifts from the live page] → The existing contract test `test/shop-a-page.test.ts`
   gains the product check.

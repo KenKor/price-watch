@@ -126,7 +126,7 @@ describe("send: arguments", () => {
     expect(out).toMatch(/nothing was sent/i);
   });
 
-  // Changed under docs/prds/implemented/watch-shop-a.md, plan item 5: the mistyped flag is now on
+  // Changed under docs/prds/completed/watch-shop-a.md, plan item 5: the mistyped flag is now on
   // `send alerts`, and the refusal prints usage and exits 2 (was `send --confrim`, exit 1).
   it("refuses a mistyped flag rather than reading it as a dry run", async () => {
     const { code, out } = await run(["send", "alerts", "--confrim"]);
@@ -159,7 +159,7 @@ const KILL_SWITCH = "shop-a: dry_run is true in shops/shop-a.yaml; nothing was s
 
 describe("send claim", () => {
   const claim = ["send", "claim", "shop-a", "A-1000001"];
-  // Changed under docs/prds/implemented/watch-shop-a.md, plan item 7: send claim now finds a drafted
+  // Changed under docs/prds/completed/watch-shop-a.md, plan item 7: send claim now finds a drafted
   // claim and checks its price again, so each case has one and a page below the price paid.
   const claimable = {
     list: {
@@ -170,7 +170,7 @@ describe("send claim", () => {
     fetch: answering(pageAt("€ 309.00")),
   };
 
-  // Changed under docs/prds/implemented/watch-shop-a.md, plan item 5: a dry run is now
+  // Changed under docs/prds/completed/watch-shop-a.md, plan item 5: a dry run is now
   // `send claim <shop> <order-number>` (was bare `send`).
   it("sends nothing without --confirm and says so", async () => {
     const { code, out } = await run(claim, [], claimable);
@@ -190,7 +190,7 @@ describe("send claim", () => {
     expect(out).toBe(NO_MARKER);
   });
 
-  // Changed under docs/prds/implemented/watch-shop-a.md, plan item 7: the kill switch's dry run now
+  // Changed under docs/prds/completed/watch-shop-a.md, plan item 7: the kill switch's dry run now
   // prints the filled form first (was exactly the kill-switch line); test/send-claim.test.ts has the form.
   it("holds a confirmed send back for a shop with dry_run: true, and keeps the marker", async () => {
     const { code, out, hasMarker } = await run([...claim, "--confirm"], [], { ...claimable, marker: true });
@@ -199,9 +199,9 @@ describe("send claim", () => {
     expect(hasMarker).toBe(true);
   });
 
-  // Changed under docs/prds/implemented/watch-shop-a.md, plan item 5: a confirmed send is now
+  // Changed under docs/prds/completed/watch-shop-a.md, plan item 5: a confirmed send is now
   // `send claim ... --confirm` and needs the marker and a shop with dry_run: false (was `send --confirm`).
-  // Changed under docs/prds/implemented/watch-shop-a.md, plan item 8: the confirmed send now submits the
+  // Changed under docs/prds/completed/watch-shop-a.md, plan item 8: the confirmed send now submits the
   // claim through the form driver, with the buyer from the environment (was "sends nothing with
   // --confirm either, because no channel sends yet": exit 1, "nothing was sent"). Item 5 says its
   // placeholder lasts "until items 6 and 8 land". The marker is still used up.
@@ -255,7 +255,7 @@ describe("send alerts", () => {
     expect(out).toBe(NO_MARKER);
   });
 
-  // Changed under docs/prds/implemented/watch-shop-a.md, plan item 6 (#13): the held watches are now
+  // Changed under docs/prds/completed/watch-shop-a.md, plan item 6 (#13): the held watches are now
   // listed as dry run after the kill-switch line (was the kill-switch line alone).
   it("holds a confirmed send back for a shop with dry_run: true, and keeps the marker", async () => {
     const { code, out, hasMarker, smtp, watchlist } = await run(["send", "alerts", "--confirm"], [dropped], { marker: true });
@@ -266,7 +266,7 @@ describe("send alerts", () => {
     expect(watchlist().watches.map((w) => w.state)).toEqual(["dropped"]);
   });
 
-  // Changed under docs/prds/implemented/watch-shop-a.md, plan item 6 (#13): a confirmed send now sends
+  // Changed under docs/prds/completed/watch-shop-a.md, plan item 6 (#13): a confirmed send now sends
   // the email and exits 0 (was: deletes the marker, says nothing was sent, exits 1, until item 6).
   it("deletes the marker on a confirmed send, and sends the email", async () => {
     const { code, out, hasMarker, smtp } = await run(["send", "alerts", "--confirm"], [dropped], {

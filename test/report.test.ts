@@ -48,7 +48,7 @@ describe("report", () => {
     ["today", "2026-11-23", "2026-12-07", true],
     ["today + 2", "2026-11-25", "2026-12-09", true],
     ["today + 3", "2026-11-26", "2026-12-10", false],
-    // Changed under docs/prds/implemented/watch-shop-a.md, plan item 12 (D-5: a Sunday last claimable day moves to Monday); was ["yesterday", "2026-11-22", "2026-12-06", false].
+    // Changed under docs/prds/completed/watch-shop-a.md, plan item 12 (D-5: a Sunday last claimable day moves to Monday); was ["yesterday", "2026-11-22", "2026-12-06", false].
     ["today", "2026-11-22", "2026-12-07", true],
   ])("on 2026-12-07, a drafted claim claimable until %s is listed: %s", async (_when, date, until, listed) => {
     const bought = { ...purchase, date };
@@ -94,14 +94,14 @@ describe("report", () => {
       { ...purchase, order_number: "A-1000001" }, // claimed (drafted): not counted
       { ...purchase, order_number: "A-1000002", date: "2026-11-23" }, // until 12-07, today: counted
       { ...purchase, order_number: "A-1000003", date: "2026-12-07" }, // bought today: counted
-      // Changed under docs/prds/implemented/watch-shop-a.md, plan item 12 (D-5); was "until 12-06, closed: not counted".
+      // Changed under docs/prds/completed/watch-shop-a.md, plan item 12 (D-5); was "until 12-06, closed: not counted".
       { ...purchase, order_number: "A-1000004", date: "2026-11-22" }, // until 12-07 (Sunday 12-06 moves to Monday, D-5), today: counted
       { ...purchase, order_number: "A-1000005", date: "2026-11-30" }, // claimed (refused): not counted
       { ...purchase, order_number: "A-1000006", date: "2026-12-08" }, // dated tomorrow, not open yet: not counted
     ];
     const claims = [claim, { ...claim, order_number: "A-1000005", state: "refused" }];
     const { lines } = await report("2026-12-07", { watches: [watch], purchases, claims });
-    // Changed under docs/prds/implemented/watch-shop-a.md, plan item 12 (D-5: A-1000004 is now open until 12-07); was 2.
+    // Changed under docs/prds/completed/watch-shop-a.md, plan item 12 (D-5: A-1000004 is now open until 12-07); was 2.
     expect(lines.at(-1)).toBe("Purchases in their window without a claim: 3");
   });
 

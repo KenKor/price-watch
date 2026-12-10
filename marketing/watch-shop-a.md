@@ -1,7 +1,7 @@
 # Watch shop A: the business case
 
 What this release lets a person do, and why it matters. The design is in
-[the PRD](../docs/prds/implemented/watch-shop-a.md), and the commands are in the
+[the PRD](../docs/prds/completed/watch-shop-a.md), and the commands are in the
 [README](../README.md). The terms are those of [GLOSSARY.md](../GLOSSARY.md).
 
 ## Pitch

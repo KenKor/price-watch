@@ -637,6 +637,6 @@ Prices are filled in with two decimals, such as `329.00`.
 ## More
 
 - [GLOSSARY.md](GLOSSARY.md): the domain vocabulary.
-- [docs/prds/implemented/watch-shop-a.md](docs/prds/implemented/watch-shop-a.md): the design and
+- [docs/prds/completed/watch-shop-a.md](docs/prds/completed/watch-shop-a.md): the design and
   the reasons behind each decision.
 - [LICENSE](LICENSE)

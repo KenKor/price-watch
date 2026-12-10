@@ -8,7 +8,7 @@ submitted by Playwright. Nothing in `src/` is specific to shop A.
 
 **Issue:** #2
 
-**Status:** implemented, 2026-12-07. The prd-reviewer checked the code on main at `2388b6c`
+**Status:** completed, 2026-12-10 (implemented 2026-12-07). The prd-reviewer checked the code on main at `2388b6c`
 against the PRD. Verdict: the code matches every decision (1 to 22, D-1 to D-5), and no code change
 is needed. The suite was green at that sha (287 passed, 1 skipped: the #33 test) and `tsc --noEmit`
 was clean. The reviewer's notes are about PRD text only. Each one is recorded here, and the sections
@@ -24,12 +24,17 @@ themselves are unchanged:
 - The D-3 selector is proven against `node-html-parser` by `test/shop-a-page.test.ts`.
 
 Items 2a to 8 and 10 to 12 are done; item 11's user docs are in `README.md`
-([#18](https://github.com/KenKor/price-watch/issues/18)), written from the code. Two things stay open:
-- Item 9 ([#16](https://github.com/KenKor/price-watch/issues/16)) is the human's step: shop A keeps
-  `dry_run: true` until then.
-- Hospital [#33](https://github.com/KenKor/price-watch/issues/33) is outside the plan. It asks
-  whether decision 7 should stop a second alert after a stale spell at the same price. Until the
-  user decides, the code follows decision 7 as written and the #33 test is skipped.
+([#18](https://github.com/KenKor/price-watch/issues/18)), written from the code. Item 9 was moved
+out at close-out and follows as ticket [#16](https://github.com/KenKor/price-watch/issues/16), the
+human's step: shop A keeps `dry_run: true` until then. Each of these is a follow-up of its own, all
+outside this PRD's plan:
+- Open question, hospital [#33](https://github.com/KenKor/price-watch/issues/33). It asks whether
+  decision 7 should stop a second alert after a stale spell at the same price. Until the user
+  decides, the code follows decision 7 as written and the #33 test is skipped.
+- Deferred, [#30](https://github.com/KenKor/price-watch/issues/30): warn on a purchase date in the
+  future or far past.
+- Deferred, [#31](https://github.com/KenKor/price-watch/issues/31): two runs at once can lose a
+  state change (read-then-save race).
 
 The review history: reviewed 2026-12-03. Decisions 1 to 22 and D-1 to D-4 were settled with the user
 (6 and 13 to 16 in the PRD review, the rest in the grilling session). D-5 is an amendment of
@@ -1154,8 +1159,7 @@ the claim drafts.
     sends yet" (exit 1, nothing was sent) becomes "submits the claim with --confirm, and uses up the
     marker" (exit 0, the shop's reference printed): item 5's placeholder lasted until item 8. (Added
     by #15's PR, for the user to confirm.)
-- [ ] **9. Flip shop A to `dry_run: false`** ([#16](https://github.com/KenKor/price-watch/issues/16)) (decision 21; human only, separately approved; needs 6
-  and 8 tried by the human against the demo). This turns on both alerts and claims for shop A.
+- **9.** Moved out at close-out, follows as ticket [#16](https://github.com/KenKor/price-watch/issues/16).
 - [x] **10. Drafted claims past their window** ([#17](https://github.com/KenKor/price-watch/issues/17)) (D-1; needs 4). Add the report section `Window
   closed, not sent:`, listing every `drafted` claim with `today > lastClaimable` and its last
   claimable date, on every run until a state is set by hand. Nothing writes. The test asserts that

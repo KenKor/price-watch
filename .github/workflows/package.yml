@@ -1,0 +1,90 @@
+name: Package
+
+# Release management (docs/agents/release.md). Builds the distribution package ONCE from the chosen ref:
+# the npm package, stamped with package.json's major.minor.patch, with an SBOM and SHA256SUMS, uploaded
+# as an Actions artifact. There is no build number: every candidate carries the plain version, and the
+# commit tells candidates apart (master 5.1). In phase 0 it is a PREVIEW: nobody is asked anything about
+# it, nothing is tagged, no GitHub release is made. It never runs on PRs, so it costs the merge gate
+# nothing. Only the release-manager changes the version, in a PR.
+#
+# Start it: gh workflow run package.yml --ref <branch>   (or /release candidate)
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18"
+          cache: npm
+
+      - name: Install and test
+        run: |
+          npm ci
+          npm run lint
+          npm test
+
+      - name: Version
+        id: v
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::package.json version must be major.minor.patch; found '$version'"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Packaging $version from $GITHUB_REF_NAME @ $GITHUB_SHA"
+
+      - name: Package, SBOM and checksums
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          mkdir -p dist
+          tgz=$(npm pack --silent --pack-destination dist)
+          mv "dist/$tgz" "dist/price-watch-$VERSION.tgz"
+          # The package must not carry a watchlist or the human's send marker: those belong to one user.
+          if tar -tzf "dist/price-watch-$VERSION.tgz" | grep -E '(^|/)(watchlist\.json|\.price-watch/)'; then
+            echo "::error::the package carries a user's watchlist or send marker"; exit 1
+          fi
+          npm sbom --sbom-format cyclonedx --omit dev > "dist/price-watch-$VERSION.sbom.json"
+          (cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Summary
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          {
+            echo "### Package price-watch-$VERSION (preview)"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Version | $VERSION |"
+            echo "| Ref | $GITHUB_REF_NAME |"
+            echo "| Commit | $GITHUB_SHA |"
+            echo "| Signed | no |"
+            echo
+            echo '```'
+            cat dist/SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: price-watch-${{ steps.v.outputs.version }}
+          path: dist/
+          retention-days: 30
+          if-no-files-found: error

@@ -27,9 +27,27 @@ its files relative to the directory you run it from:
 
 | Path | What it is |
 |---|---|
-| `watchlist.json` | Your watches, purchases and claims. A missing file means an empty watchlist. Git ignores it. |
+| `price-watch-watchlist.json` | Your watches, purchases and claims. A missing file means an empty watchlist. Git ignores it. |
 | `shops/*.yaml` | One shop file per shop. |
 | `.price-watch/confirmed` | The approval file for one confirmed send (see [Sending](#sending)). Git ignores it. |
+
+**If you have a `watchlist.json` from before.** The watchlist used to be called `watchlist.json`, in
+the same place. When `price-watch-watchlist.json` is missing and a `watchlist.json` exists, every
+command stops before it does anything else, prints this, and exits 1:
+
+```
+watchlist.json: the watchlist is now called price-watch-watchlist.json. Rename watchlist.json to price-watch-watchlist.json and run the command again; nothing was changed.
+```
+
+Nothing is read, written or sent until you rename the file:
+
+```
+mv watchlist.json price-watch-watchlist.json
+```
+
+The check runs before price-watch looks at the command and its arguments, so even a mistyped
+command shows this message instead of the usage. Once `price-watch-watchlist.json` exists,
+price-watch uses it and ignores any `watchlist.json` beside it.
 
 ## Terms
 
@@ -60,7 +78,7 @@ its files relative to the directory you run it from:
 3. Run `report` to see claims whose window is closing or has closed, and watches that could not be
    checked.
 4. Run `send alerts` and `send claim` yourself, first as a dry run, then confirmed.
-5. Record what the shop did with a claim by editing `watchlist.json` (see
+5. Record what the shop did with a claim by editing `price-watch-watchlist.json` (see
    [Editing the watchlist by hand](#editing-the-watchlist-by-hand)).
 
 ## Worked example
@@ -161,8 +179,8 @@ usage: price-watch <due | check | bought <shop> <product> --paid <price> --order
 Exit codes: `0` for success, a dry run, or nothing to do. `1` when a command refuses or fails. `2`
 when the arguments are malformed, in which case the usage is printed.
 
-Dates are your local calendar date. A broken `watchlist.json` or shop file stops every command with
-a message naming the file and the problem.
+Dates are your local calendar date. A broken `price-watch-watchlist.json` or shop file stops every
+command with a message naming the file and the problem.
 
 ### `due`
 
@@ -188,9 +206,9 @@ npx price-watch check
 ```
 
 Checks every due watch on its shop's product page, updates the watch states, drafts claims, and
-writes `watchlist.json` once at the end. It never sends anything. It prints one line per watch with
-the new state and the price, or the reason it could not read one. Each drafted claim gets an extra
-line, `claim drafted for order <n>`. See the [worked example](#worked-example) for the output.
+writes `price-watch-watchlist.json` once at the end. It never sends anything. It prints one line
+per watch with the new state and the price, or the reason it could not read one. Each drafted claim
+gets an extra line, `claim drafted for order <n>`. See the [worked example](#worked-example) for the output.
 
 From each page, price-watch reads only three things: the price element, whether the in-stock
 element exists, and whether the page names the watched product. It makes one request per page URL,
@@ -257,7 +275,7 @@ retire all of them. A product that has left shop A's page shows `stale` with
 npx price-watch bought <shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD] [--target <price>]
 ```
 
-Records a purchase and writes `watchlist.json`.
+Records a purchase and writes `price-watch-watchlist.json`.
 
 | Argument | Meaning |
 |---|---|
@@ -282,7 +300,7 @@ recorded in each of these cases:
 
 - If you pass a `--target` that differs from the existing watch's target, it prints
   `watch for A-MON27 exists with target 299.00; --target 279.00 not applied`. To change the target,
-  edit `watchlist.json`.
+  edit `price-watch-watchlist.json`.
 - If the existing watch is `gone`, it prints
   `watch for A-MON27 is gone; this purchase will not be checked for price protection`. The watch
   stays `gone`.
@@ -357,8 +375,8 @@ Shop A  A-MON27  289.00 (target 299.00)
 Any send, dry run or confirmed, refuses with exit 1 and keeps your approval file when a `dropped`
 watch names a shop with no shop file, or has no `last_price`:
 
-- `watchlist.json: a watch names shop "<shop>", which has no shop file in shops/; nothing was sent.`
-- `watchlist.json: the dropped watch <shop> <product> has no last_price; nothing was sent.` This
+- `price-watch-watchlist.json: a watch names shop "<shop>", which has no shop file in shops/; nothing was sent.`
+- `price-watch-watchlist.json: the dropped watch <shop> <product> has no last_price; nothing was sent.` This
   happens when a hand edit left out the price.
 
 A confirmed send also refuses with these messages, and keeps your approval file:
@@ -436,8 +454,8 @@ What can go wrong on a confirmed send:
   `shop-a order A-1000001: could not open http://localhost:8080/: <error>; the claim was not submitted and stays drafted.`
   followed by `The confirmation is used up: create .price-watch/confirmed again to retry.`
 
-Your name and email are never written to `watchlist.json` or printed. If a browser error quotes
-them, the output shows the placeholders instead.
+Your name and email are never written to `price-watch-watchlist.json` or printed. If a browser
+error quotes them, the output shows the placeholders instead.
 
 ### Argument errors for `send`
 
@@ -547,7 +565,7 @@ The buyer variables are read only at send time. They are never written to disk.
 
 ## Editing the watchlist by hand
 
-`watchlist.json` is yours to edit. Some changes are only possible by hand:
+`price-watch-watchlist.json` is yours to edit. Some changes are only possible by hand:
 
 - **Claim outcomes.** When the shop answers a claim, set the claim's `state` to `refunded`, `refused`
   or `expired`. `expired` also takes a claim off the report's `Window closed, not sent:` list. No

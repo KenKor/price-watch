@@ -52,7 +52,7 @@ One row per sweep, added in its sweep PR.
 
 | Date | Sweep PR | Decided | For a human |
 |---|---|---|---|
-| 2026-12-11 | this PR (sweep/2026-12-11-1601) | 0 | 2 |
+| 2026-12-11 | #62 | 0 | 2 |
 
 ## Blind checks
 

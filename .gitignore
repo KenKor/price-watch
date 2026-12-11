@@ -1,5 +1,5 @@
 node_modules/
 dist/
 .price-watch/
-watchlist.json
-watchlist.json.partial
+price-watch-watchlist.json
+price-watch-watchlist.json.partial

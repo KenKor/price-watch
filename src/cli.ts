@@ -4,7 +4,7 @@ import { type AlertSettings, type Smtp, alertEmail, alertLine, deliver, printabl
 import { type Fetch, checkWatches } from "./check.ts";
 import { type Buyer, type PreparedClaim, buyerFrom, prepareClaim, withoutBuyer } from "./claim.ts";
 import { playwrightDriver } from "./playwright-driver.ts";
-import { reportLines } from "./report.ts";
+import { reportEntries } from "./report.ts";
 import { MARKER, guardedSend, markerExists } from "./send.ts";
 import { type FormDriver, readReference, submitClaim } from "./submit.ts";
 import {
@@ -62,8 +62,10 @@ const FETCH_TIMEOUT_MS = 30_000;
 const BOUGHT_ARGS = "<shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD] [--target <price>]";
 
 const USAGE =
-  `usage: price-watch <due | check | bought ${BOUGHT_ARGS} | report | ` +
+  `usage: price-watch <due | check | bought ${BOUGHT_ARGS} | report [--json] | ` +
   "send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>";
+
+const REPORT_USAGE = "usage: price-watch report [--json]";
 
 const SEND_USAGE = [
   "usage: price-watch send alerts [--confirm]",
@@ -106,8 +108,15 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
         return bought(args, env);
       case "check":
         return await check(env);
-      case "report":
-        return report(env);
+      case "report": {
+        const refused = args.filter((arg) => arg !== "--json");
+        if (refused.length > 0) {
+          env.print(`report takes only --json; refusing ${refused.join(" ")}.`);
+          env.print(REPORT_USAGE);
+          return 2;
+        }
+        return report(args.length > 0, env);
+      }
       case "send": {
         const send = parseSend(args);
         if (send.kind === "refused") {
@@ -465,8 +474,11 @@ function formatPrice(price: number): string {
   return formatCents(toCents(price));
 }
 
-/** Prints the report. Reads the watchlist and the shop files; writes nothing, sends nothing. */
-function report(env: CliEnv): number {
+/**
+ * Prints the report: as text, or with `json` as one JSON array of `{ shop, line }`, one per report
+ * line. Reads the watchlist and the shop files; writes nothing, sends nothing.
+ */
+function report(json: boolean, env: CliEnv): number {
   const watchlist = loadWatchlist(env.watchlistPath);
   const shops = shopsByName(env);
   // Every purchase's window comes from its shop file.
@@ -476,7 +488,9 @@ function report(env: CliEnv): number {
       return 1;
     }
   }
-  for (const line of reportLines(watchlist, (name) => shops.get(name)!, env.today)) env.print(line);
+  const entries = reportEntries(watchlist, (name) => shops.get(name)!, env.today);
+  if (json) env.print(JSON.stringify(entries));
+  else for (const { line } of entries) env.print(line);
   return 0;
 }
 

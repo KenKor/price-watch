@@ -30,6 +30,7 @@ import {
   lastClaimable,
   loadWatchlist,
   purchaseKey,
+  refuseOldWatchlistName,
   saveWatchlist,
   toCents,
 } from "./watchlist.ts";
@@ -101,6 +102,7 @@ function parseSend(args: string[]): SendCommand | { kind: "refused"; reason: str
 export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<number> {
   const [command, ...args] = argv;
   try {
+    refuseOldWatchlistName(env.watchlistPath);
     switch (command) {
       case "due":
         return due(env);

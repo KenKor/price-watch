@@ -53,7 +53,7 @@ The interfaces and behaviour we promise not to break outside a major (master 5.3
 may change in any increment.
 
 - The commands, their arguments and options, their output lines and their exit codes (README, Commands)
-- The watchlist file: its name (`watchlist.json`), where it is looked for, and its format
+- The watchlist file: its name (`price-watch-watchlist.json`), where it is looked for, and its format
 - The shop file format (`shops/<name>.yaml`)
 - The environment variables (README, Environment variables)
 - The send rule: nothing is sent without `--confirm` and the human's marker file

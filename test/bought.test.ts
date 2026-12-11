@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CliEnv, main } from "../src/cli.ts";
@@ -45,6 +45,19 @@ describe("bought", () => {
     expect(code).toBe(0);
     expect(out).toContain("purchase A-1000001 recorded; claimable until 2026-12-09");
     expect(list().purchases).toEqual([purchase]);
+  });
+
+  it("leaves a watchlist the buyer restricted to 0600 at 0600", async () => {
+    const dir = tempDir("pw-bought-");
+    const watchlistPath = join(dir, "watchlist.json");
+    writeFileSync(watchlistPath, JSON.stringify({ watches: [watch], purchases: [], claims: [] }));
+    chmodSync(watchlistPath, 0o600);
+    const { code } = await bought(["shop-a", "A-MON27", "--paid", "329.00", "--order", "A-1000001"], undefined, {
+      watchlistPath,
+    });
+    expect(code).toBe(0);
+    expect(loadWatchlist(watchlistPath).purchases).toEqual([purchase]);
+    expect(statSync(watchlistPath).mode & 0o777).toBe(0o600);
   });
 
   it("records the purchase on its --date and counts the window from it", async () => {

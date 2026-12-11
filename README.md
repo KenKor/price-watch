@@ -155,7 +155,7 @@ On 12-10, `send claim shop-a A-1000001` refuses:
 Running price-watch with no command, or with an unknown one, prints the usage and exits 2:
 
 ```
-usage: price-watch <due | check | bought <shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD] [--target <price>] | report | send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>
+usage: price-watch <due | check | bought <shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD] [--target <price>] | report [--json] | send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>
 ```
 
 Exit codes: `0` for success, a dry run, or nothing to do. `1` when a command refuses or fails. `2`
@@ -304,7 +304,7 @@ and exit 2. The reasons are `unknown flag <flag>`, `<flag> is given twice`, `<fl
 ### `report`
 
 ```
-npx price-watch report
+npx price-watch report [--json]
 ```
 
 Shows what needs your attention. It only reads files, and never writes or sends anything.
@@ -328,6 +328,35 @@ Window closed, not sent:
 Stale watches:
   none
 Purchases in their window without a claim: 0
+```
+
+**The report as JSON.** Use `--json` when another program reads the report, for example to pick
+out one shop's lines. It prints the same report as one JSON array on a single line, with one entry
+per report line, in the same order. Each entry has these fields:
+
+| Field | Meaning |
+|---|---|
+| `line` | The report line exactly as the text report prints it, including its leading spaces. |
+| `shop` | The shop's `name` for a claim or stale-watch line, such as `"shop-a"`. `null` for the title, a heading, a `  none` line and the count line. |
+
+The same report as above, with `--json`:
+
+```
+$ npx price-watch report --json
+[{"shop":null,"line":"2026-12-05 report"},{"shop":null,"line":"Claims closing within 3 days:"},{"shop":null,"line":"  none"},{"shop":null,"line":"Window closed, not sent:"},{"shop":"shop-a","line":"  shop-a  A-MON27  order A-1000002  drafted 2026-12-02  claimable until 2026-12-04"},{"shop":null,"line":"Stale watches:"},{"shop":null,"line":"  none"},{"shop":null,"line":"Purchases in their window without a claim: 0"}]
+```
+
+Joining the `line` values with line breaks gives the text report. The exit codes are the same as
+without `--json`. When the report cannot be made, for example because the watchlist or a shop file
+is broken, the message is plain text, not JSON, and the exit code is 1.
+
+**Argument errors.** `report` takes only `--json`. Any other argument, such as a mistyped
+`--jsno` or a bare `json`, prints no report, even when `--json` is also given. It prints the reason
+and the usage, then exits 2:
+
+```
+report takes only --json; refusing --jsno.
+usage: price-watch report [--json]
 ```
 
 ### `send alerts`

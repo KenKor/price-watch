@@ -1,0 +1,55 @@
+name: Release label
+
+# Template (agents-and-skills templates/release/). Copy to .github/workflows/release-label.yml.
+# Checks that a PR carries exactly one release:* label and a "Release note:" line (design section 5).
+#
+# Phases 0 and 1: ADVISORY. The check always passes and writes a notice in the job summary, so it disturbs
+# nobody. Phase 2: set the repo variable RELEASE_LABEL_ENFORCE to "true", and make the check "release-label"
+# required on the default branch and on release/*. From then on it fails on a missing or double label, a
+# missing release note line, and (on release/*) a missing admission record (master 10.6).
+#
+# No checkout and no build: it reads only the PR, so it takes seconds on any runner.
+# Not yet run in a real repo.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  release-label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          ENFORCE: ${{ vars.RELEASE_LABEL_ENFORCE == 'true' }}
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const enforce = process.env.ENFORCE === 'true';
+            const labels = pr.labels.map(l => l.name).filter(n => n.startsWith('release:'));
+            const body = pr.body || '';
+            const problems = [];
+            if (labels.length !== 1) {
+              problems.push(`expected exactly one release:* label, found ${labels.length ? labels.join(', ') : 'none'}`);
+            }
+            if (!/^Release note:\s*\S/m.test(body)) {
+              problems.push('no "Release note: <line | none>" line in the PR body');
+            }
+            if (pr.base.ref.startsWith('release/')) {
+              for (const field of ['Issue', 'Affected and target series', 'Compatibility', 'Test evidence', 'Backport or forward-port']) {
+                if (!body.includes(field)) problems.push(`admission record: missing "${field}" (master 10.6)`);
+              }
+            }
+            const mode = enforce ? 'enforced' : 'advisory (phase 0/1: never fails)';
+            await core.summary
+              .addHeading('Release label', 3)
+              .addRaw(`Mode: ${mode}. Label: ${labels.join(', ') || 'none'}.`, true)
+              .addList(problems.length ? problems : ['all present'])
+              .write();
+            if (problems.length) {
+              const msg = problems.join('; ');
+              if (enforce) core.setFailed(msg); else core.notice(msg);
+            }

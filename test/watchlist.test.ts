@@ -1,9 +1,7 @@
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { loadShops } from "../src/shop.ts";
-import { modeOf } from "./helpers.ts";
+import { modeOf, tempPath } from "./helpers.ts";
 import {
   type Watchlist,
   formatCents,
@@ -15,11 +13,6 @@ import {
 
 // A made-up buyer: no real personal data in tests (docs/agents/review-checks.md).
 const buyer = JSON.parse(readFileSync("test/fixtures/buyer.json", "utf8")) as { full_name: string; email: string };
-
-/** A watchlist path in a fresh temporary directory, with no file there yet. */
-function tempPath(): string {
-  return join(mkdtempSync(join(tmpdir(), "pw-")), "watchlist.json");
-}
 
 function file(content: unknown): string {
   const path = tempPath();

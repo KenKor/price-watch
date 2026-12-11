@@ -1,9 +1,8 @@
 // saveWatchlist on a filesystem that cannot store a file's mode (a FAT-formatted stick): chmod is
 // refused there. In a file of its own, because it replaces chmodSync for every test in the file.
-import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type Watchlist, loadWatchlist, saveWatchlist } from "../src/watchlist.ts";
-import { tempDir } from "./helpers.ts";
+import { WATCH, tempPath } from "./helpers.ts";
 
 const chmodError = vi.hoisted(() => ({ code: "EPERM" }));
 
@@ -15,11 +14,7 @@ vi.mock("node:fs", async (importOriginal) => {
   return { ...fs, default: { ...fs, chmodSync }, chmodSync };
 });
 
-const list = {
-  watches: [{ shop: "shop-a", product: "A-MON27", target_price: 299, state: "watching", added: "2026-12-01" }],
-  purchases: [],
-  claims: [],
-} as Watchlist;
+const list: Watchlist = { watches: [WATCH], purchases: [], claims: [] };
 
 describe("saveWatchlist where chmod is refused", () => {
   beforeEach(() => {
@@ -29,7 +24,7 @@ describe("saveWatchlist where chmod is refused", () => {
   for (const code of ["EPERM", "ENOTSUP"]) {
     it(`saves the watchlist when the filesystem refuses the mode with ${code}`, () => {
       chmodError.code = code;
-      const path = join(tempDir(), "watchlist.json");
+      const path = tempPath();
       saveWatchlist(list, path);
       expect(loadWatchlist(path)).toEqual(list);
     });
@@ -37,7 +32,7 @@ describe("saveWatchlist where chmod is refused", () => {
 
   it("fails the save on any other chmod error", () => {
     chmodError.code = "EIO";
-    const path = join(tempDir(), "watchlist.json");
+    const path = tempPath();
     expect(() => saveWatchlist(list, path)).toThrow(/EIO/);
   });
 });

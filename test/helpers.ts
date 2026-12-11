@@ -23,6 +23,11 @@ export function tempDir(prefix = "pw-"): string {
   return mkdtempSync(join(tmpdir(), prefix));
 }
 
+/** A watchlist path in a fresh temporary directory, with no file there yet. */
+export function tempPath(): string {
+  return join(tempDir(), "watchlist.json");
+}
+
 // The PRD's worked example: a watch with target 299, and order A-1000001 bought 2026-11-25 at 329.00.
 // Shop A's window_days is 14, so it is claimable until 2026-12-09; check drafts its claim on 2026-12-02.
 export const WATCH: Watch = { shop: "shop-a", product: "A-MON27", target_price: 299, state: "watching", added: "2026-11-25" };

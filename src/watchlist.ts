@@ -6,7 +6,7 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { Shop } from "./shop.ts";
 
-export const DEFAULT_WATCHLIST_PATH = "watchlist.json";
+export const DEFAULT_WATCHLIST_PATH = "price-watch-watchlist.json";
 
 export const WATCH_STATES = ["watching", "dropped", "alerted", "stale", "gone"] as const;
 export type WatchState = (typeof WATCH_STATES)[number];

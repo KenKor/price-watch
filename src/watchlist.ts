@@ -3,10 +3,14 @@
 // or not a claim follows; a claim follows one price-protection claim and names its purchase by
 // (shop, order_number). Personal data stops at order numbers and prices: the buyer's name and email
 // are never stored here.
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import type { Shop } from "./shop.ts";
 
 export const DEFAULT_WATCHLIST_PATH = "price-watch-watchlist.json";
+
+/** The watchlist's earlier name. A file by this name is refused while the watchlist itself is missing. */
+export const OLD_WATCHLIST_NAME = "watchlist.json";
 
 export const WATCH_STATES = ["watching", "dropped", "alerted", "stale", "gone"] as const;
 export type WatchState = (typeof WATCH_STATES)[number];
@@ -62,6 +66,20 @@ export interface Watchlist {
 }
 
 export class WatchlistError extends Error {}
+
+/**
+ * Refuses to go on while the watchlist at `path` is missing but a `watchlist.json` beside it exists:
+ * a missing watchlist reads as empty, so the user's watches, purchases and claims would be ignored
+ * without a word, and the next save would start a new file beside the old one.
+ */
+export function refuseOldWatchlistName(path: string): void {
+  if (basename(path) === OLD_WATCHLIST_NAME) return;
+  const old = join(dirname(path), OLD_WATCHLIST_NAME);
+  if (existsSync(path) || !existsSync(old)) return;
+  throw new WatchlistError(
+    `${old}: the watchlist is now called ${basename(path)}. Rename ${old} to ${path} and run the command again; nothing was changed.`,
+  );
+}
 
 /** Loads and validates the watchlist. A missing file is an empty watchlist. */
 export function loadWatchlist(path: string = DEFAULT_WATCHLIST_PATH): Watchlist {

@@ -3,3 +3,6 @@ dist/
 .price-watch/
 price-watch-watchlist.json
 price-watch-watchlist.json.partial
+# The earlier name: a checkout may still hold one until the user renames it.
+watchlist.json
+watchlist.json.partial

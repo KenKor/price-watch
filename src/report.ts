@@ -6,15 +6,21 @@ import { type CalendarDate, type Watchlist, addDays, lastClaimable, purchaseKey 
 /** The claims list's horizon in days, today included: today up to and including today + 2. */
 export const REPORT_DAYS = 3;
 
+/** One line of the report, with the shop it is about; `null` for a heading, `none` or the count. */
+export interface ReportEntry {
+  shop: string | null;
+  line: string;
+}
+
 /**
- * The report's lines for `today`. `shopFor` gives the shop file of a purchase's shop, for its
- * price-protection window.
+ * The report's lines for `today`, each with its shop. `shopFor` gives the shop file of a purchase's
+ * shop, for its price-protection window.
  */
-export function reportLines(
+export function reportEntries(
   list: Watchlist,
   shopFor: (name: string) => Pick<Shop, "claim">,
   today: CalendarDate,
-): string[] {
+): ReportEntry[] {
   // Each purchase with its last claimable date, by the key its claim names it with.
   const purchases = new Map(
     list.purchases.map((purchase) => [
@@ -31,25 +37,30 @@ export function reportLines(
   // (PRD watch-shop-a, D-1).
   const windowClosed = drafted.filter(({ until }) => today > until);
 
-  const lines = [`${today} report`];
+  const lines: ReportEntry[] = [];
+  const text = (line: string) => lines.push({ shop: null, line });
+  text(`${today} report`);
   for (const [heading, entries] of [
     [`Claims closing within ${REPORT_DAYS} days:`, closingSoon],
     ["Window closed, not sent:", windowClosed],
   ] as const) {
-    lines.push(heading);
-    if (entries.length === 0) lines.push("  none");
+    text(heading);
+    if (entries.length === 0) text("  none");
     for (const { claim, purchase, until } of entries) {
       const draftedOn = claim.drafted === undefined ? "" : `  drafted ${claim.drafted}`;
-      lines.push(`  ${purchase.shop}  ${purchase.product}  order ${purchase.order_number}${draftedOn}  claimable until ${until}`);
+      lines.push({
+        shop: purchase.shop,
+        line: `  ${purchase.shop}  ${purchase.product}  order ${purchase.order_number}${draftedOn}  claimable until ${until}`,
+      });
     }
   }
   const stale = list.watches.filter((watch) => watch.state === "stale");
-  lines.push("Stale watches:");
-  if (stale.length === 0) lines.push("  none");
+  text("Stale watches:");
+  if (stale.length === 0) text("  none");
   for (const watch of stale) {
     // A stale check leaves `last_checked` alone, so it is the last good check.
     const last = watch.last_checked === undefined ? "never checked" : `last good check ${watch.last_checked}`;
-    lines.push(`  ${watch.shop}  ${watch.product}  ${last}`);
+    lines.push({ shop: watch.shop, line: `  ${watch.shop}  ${watch.product}  ${last}` });
   }
   // A claim in any state counts as a claim: a purchase has at most one.
   const claimed = new Set(list.claims.map(purchaseKey));
@@ -57,6 +68,6 @@ export function reportLines(
   const unclaimed = [...purchases].filter(
     ([key, { purchase, until }]) => !claimed.has(key) && purchase.date <= today && today <= until,
   );
-  lines.push(`Purchases in their window without a claim: ${unclaimed.length}`);
+  text(`Purchases in their window without a claim: ${unclaimed.length}`);
   return lines;
 }

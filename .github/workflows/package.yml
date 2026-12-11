@@ -55,7 +55,7 @@ jobs:
         run: |
           mkdir -p dist
           tgz=$(npm pack --silent --pack-destination dist)
-          mv "dist/$tgz" "dist/price-watch-$VERSION.tgz"
+          [ "$tgz" = "price-watch-$VERSION.tgz" ] || mv "dist/$tgz" "dist/price-watch-$VERSION.tgz"
           # The package must not carry a watchlist or the human's send marker: those belong to one user.
           if tar -tzf "dist/price-watch-$VERSION.tgz" | grep -E '(^|/)(watchlist\.json|\.price-watch/)'; then
             echo "::error::the package carries a user's watchlist or send marker"; exit 1

@@ -155,7 +155,7 @@ On 12-10, `send claim shop-a A-1000001` refuses:
 Running price-watch with no command, or with an unknown one, prints the usage and exits 2:
 
 ```
-usage: price-watch <due | check | bought <shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD] [--target <price>] | report | send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>
+usage: price-watch <due | check | bought <shop> <product> --paid <price> --order <n> [--date YYYY-MM-DD] [--target <price>] | report [--json] | send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>
 ```
 
 Exit codes: `0` for success, a dry run, or nothing to do. `1` when a command refuses or fails. `2`
@@ -304,10 +304,12 @@ and exit 2. The reasons are `unknown flag <flag>`, `<flag> is given twice`, `<fl
 ### `report`
 
 ```
-npx price-watch report
+npx price-watch report [--json]
 ```
 
-Shows what needs your attention. It only reads files, and never writes or sends anything.
+Shows what needs your attention. It only reads files, and never writes or sends anything. With
+`--json` it prints the same report as JSON, for a script or another tool to read (see
+[The report as JSON](#the-report-as-json)).
 
 | Section | Lists |
 |---|---|
@@ -328,6 +330,38 @@ Window closed, not sent:
 Stale watches:
   none
 Purchases in their window without a claim: 0
+```
+
+#### The report as JSON
+
+`report --json` prints one JSON array on a single line. It holds one entry per line of the text
+report, in the same order:
+
+| Field | Value |
+|---|---|
+| `line` | The text of that report line, exactly as the text report prints it, leading spaces included. |
+| `shop` | The shop's `name`, such as `"shop-a"`, on a claim line or a stale watch line. `null` on the date line, a section heading, a `none` line and the count line. |
+
+Joining every `line` with a newline gives the text report. The same report on 2026-12-05 as above:
+
+```
+$ npx price-watch report --json
+[{"shop":null,"line":"2026-12-05 report"},{"shop":null,"line":"Claims closing within 3 days:"},{"shop":null,"line":"  none"},{"shop":null,"line":"Window closed, not sent:"},{"shop":"shop-a","line":"  shop-a  A-MON27  order A-1000002  drafted 2026-12-02  claimable until 2026-12-04"},{"shop":null,"line":"Stale watches:"},{"shop":null,"line":"  none"},{"shop":null,"line":"Purchases in their window without a claim: 0"}]
+```
+
+The exit codes are the same as without `--json`. An error, such as a broken watchlist or a purchase
+whose shop has no shop file, is printed as the usual plain-text message, not as JSON, and exits 1.
+
+#### Argument errors for `report`
+
+`report` takes no option other than `--json`. Anything else, such as a mistyped `--jsno`, `json`
+without the dashes, or an extra option next to `--json`, prints no report. It prints the reason and
+the usage, then exits 2:
+
+```
+$ npx price-watch report --jsno
+report takes only --json; refusing --jsno.
+usage: price-watch report [--json]
 ```
 
 ### `send alerts`

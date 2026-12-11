@@ -489,6 +489,41 @@ describe("send alerts: the email", () => {
   });
 });
 
+describe("report --json", () => {
+  it("prints the report's lines as one JSON array, each with its shop", async () => {
+    // Bought 2026-11-20 at shop A (window_days 14): claimable until 2026-12-04, within 3 days of today.
+    const list = {
+      watches: [{ ...watch, state: "stale", last_checked: "2026-11-30" }],
+      purchases: [{ ...PURCHASE, date: "2026-11-20" }],
+      claims: [DRAFTED],
+    };
+    const json = await run(["report", "--json"], [], { list });
+    const text = await run(["report"], [], { list });
+    expect(json.code).toBe(0);
+    expect(json.out.split("\n")).toHaveLength(1);
+    const entries = JSON.parse(json.out) as { shop: string | null; line: string }[];
+    expect(entries).toEqual([
+      { shop: null, line: "2026-12-03 report" },
+      { shop: null, line: "Claims closing within 3 days:" },
+      { shop: "shop-a", line: "  shop-a  A-MON27  order A-1000001  drafted 2026-12-02  claimable until 2026-12-04" },
+      { shop: null, line: "Window closed, not sent:" },
+      { shop: null, line: "  none" },
+      { shop: null, line: "Stale watches:" },
+      { shop: "shop-a", line: "  shop-a  A-MON27  last good check 2026-11-30" },
+      { shop: null, line: "Purchases in their window without a claim: 0" },
+    ]);
+    expect(entries.map((entry) => entry.line).join("\n")).toBe(text.out);
+  });
+
+  it.each([["--jsno"], ["--json", "--verbose"], ["json"]])("refuses %s with the usage, and prints no report", async (...args) => {
+    const { code, out } = await run(["report", ...args]);
+    expect(code).toBe(2);
+    expect(out).toMatch(/report takes only --json; refusing/);
+    expect(out).toMatch(/usage: price-watch report \[--json\]/);
+    expect(out).not.toMatch(/ report$/m);
+  });
+});
+
 describe("check and unknown commands", () => {
   it("check says nothing is due on an empty watchlist, and reads no page", async () => {
     const { code, out } = await run(["check"]);

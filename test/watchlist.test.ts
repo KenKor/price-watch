@@ -1,8 +1,9 @@
-import { chmodSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadShops } from "../src/shop.ts";
+import { modeOf } from "./helpers.ts";
 import {
   type Watchlist,
   formatCents,
@@ -155,16 +156,16 @@ describe("watchlist", () => {
     const path = file({ watches: [watch], purchases: [], claims: [] });
     chmodSync(path, 0o600);
     saveWatchlist({ watches: [watch], purchases: [purchase], claims: [] } as Watchlist, path);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(modeOf(path)).toBe(0o600);
     chmodSync(path, 0o640);
     saveWatchlist({ watches: [watch], purchases: [], claims: [] } as Watchlist, path);
-    expect(statSync(path).mode & 0o777).toBe(0o640);
+    expect(modeOf(path)).toBe(0o640);
   });
 
   it("creates a watchlist that does not exist yet with mode 0600", () => {
     const path = tempPath();
     saveWatchlist({ watches: [watch], purchases: [purchase], claims: [] } as Watchlist, path);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(modeOf(path)).toBe(0o600);
   });
 
   it("creates the watchlist with mode 0600 also when a partial file from an earlier crash is left", () => {
@@ -172,7 +173,7 @@ describe("watchlist", () => {
     writeFileSync(`${path}.partial`, "{ half written");
     chmodSync(`${path}.partial`, 0o644);
     saveWatchlist({ watches: [watch], purchases: [], claims: [] } as Watchlist, path);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(modeOf(path)).toBe(0o600);
     expect(loadWatchlist(path).watches).toEqual([watch]);
   });
 

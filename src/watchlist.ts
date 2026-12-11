@@ -173,26 +173,27 @@ export function saveWatchlist(list: Watchlist, path: string = DEFAULT_WATCHLIST_
     purchases: list.purchases.map((entry) => pick(entry, PURCHASE_FIELDS)),
     claims: list.claims.map((entry) => pick(entry, CLAIM_FIELDS)),
   };
-  const mode = existingMode(path) ?? NEW_WATCHLIST_MODE;
+  const existing = statSync(path, { throwIfNoEntry: false });
+  const mode = existing ? existing.mode & 0o777 : NEW_WATCHLIST_MODE;
   // Write beside it, then rename over it: a crash mid-write leaves the old file whole. The partial
-  // file is made new, so a partial left by an earlier crash does not lend it its mode, and is created
-  // readable by its owner only; chmod then sets the mode exactly, whatever the umask.
+  // file is made new ("wx" refuses one that is there), so a partial left by an earlier crash does not
+  // lend it its mode, and is created readable by its owner only; chmod then sets the mode exactly,
+  // whatever the umask.
   const partial = `${path}.partial`;
   rmSync(partial, { force: true });
-  writeFileSync(partial, `${JSON.stringify(data, null, 2)}\n`, { mode: NEW_WATCHLIST_MODE });
-  chmodSync(partial, mode);
+  writeFileSync(partial, `${JSON.stringify(data, null, 2)}\n`, { mode: NEW_WATCHLIST_MODE, flag: "wx" });
+  try {
+    chmodSync(partial, mode);
+  } catch (error) {
+    // A filesystem without permission bits (a FAT-formatted stick) refuses the change; the file
+    // there has the mount's mode whatever we ask, so the save goes on.
+    if (!FILESYSTEM_WITHOUT_MODES.includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+  }
   renameSync(partial, path);
 }
 
-/** The permission bits of the file at `path`, or undefined when there is none. */
-function existingMode(path: string): number | undefined {
-  try {
-    return statSync(path).mode & 0o777;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
-  }
-}
+/** The errors chmod gives on a file we just created when its filesystem cannot store the mode. */
+const FILESYSTEM_WITHOUT_MODES = ["EPERM", "ENOTSUP"];
 
 function pick<T extends object>(entry: T, fields: Record<keyof T, true>): Partial<T> {
   const picked: Partial<T> = {};

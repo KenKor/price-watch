@@ -40,6 +40,8 @@ The review history: reviewed 2026-12-03. Decisions 1 to 22 and D-1 to D-4 were s
 (6 and 13 to 16 in the PRD review, the rest in the grilling session). D-5 is an amendment of
 2026-12-05.
 
+**ADRs:** the decisions a reader of the code still needs are in [`docs/adr/`](../../adr/) (0001 to 0007: D-4 with 19, 21, D-3, 14, 20, D-1 with 22, D-5).
+
 ## Purpose and background
 
 The intake asks price-watch to watch shop A's 27-inch monitor and alert below a target price. It also

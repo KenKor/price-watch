@@ -162,6 +162,9 @@ const CLAIM_FIELDS: Record<keyof Claim, true> = {
 /** The mode of a watchlist the tool creates: it holds order numbers and prices paid, so only its owner reads it. */
 const NEW_WATCHLIST_MODE = 0o600;
 
+/** The errors chmod gives on a file we just created when its filesystem cannot store the mode. */
+const FILESYSTEM_WITHOUT_MODES: readonly (string | undefined)[] = ["EPERM", "ENOTSUP"];
+
 /**
  * Writes the watchlist as JSON, the shape `loadWatchlist` reads. Only the model's own fields are
  * written: order numbers and prices, never the buyer's name or email. The file is replaced whole,
@@ -187,13 +190,10 @@ export function saveWatchlist(list: Watchlist, path: string = DEFAULT_WATCHLIST_
   } catch (error) {
     // A filesystem without permission bits (a FAT-formatted stick) refuses the change; the file
     // there has the mount's mode whatever we ask, so the save goes on.
-    if (!FILESYSTEM_WITHOUT_MODES.includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+    if (!FILESYSTEM_WITHOUT_MODES.includes((error as NodeJS.ErrnoException).code)) throw error;
   }
   renameSync(partial, path);
 }
-
-/** The errors chmod gives on a file we just created when its filesystem cannot store the mode. */
-const FILESYSTEM_WITHOUT_MODES = ["EPERM", "ENOTSUP"];
 
 function pick<T extends object>(entry: T, fields: Record<keyof T, true>): Partial<T> {
   const picked: Partial<T> = {};

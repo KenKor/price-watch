@@ -65,6 +65,8 @@ const USAGE =
   `usage: price-watch <due | check | bought ${BOUGHT_ARGS} | report [--json] | ` +
   "send alerts [--confirm] | send claim <shop> <order-number> [--confirm]>";
 
+const REPORT_USAGE = "usage: price-watch report [--json]";
+
 const SEND_USAGE = [
   "usage: price-watch send alerts [--confirm]",
   "       price-watch send claim <shop> <order-number> [--confirm]",
@@ -106,8 +108,15 @@ export async function main(argv: string[], env: CliEnv = defaultEnv()): Promise<
         return bought(args, env);
       case "check":
         return await check(env);
-      case "report":
-        return report(args.includes("--json"), env);
+      case "report": {
+        const refused = args.filter((arg) => arg !== "--json");
+        if (refused.length > 0) {
+          env.print(`report takes only --json; refusing ${refused.join(" ")}.`);
+          env.print(REPORT_USAGE);
+          return 2;
+        }
+        return report(args.length > 0, env);
+      }
       case "send": {
         const send = parseSend(args);
         if (send.kind === "refused") {

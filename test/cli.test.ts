@@ -514,6 +514,14 @@ describe("report --json", () => {
     ]);
     expect(entries.map((entry) => entry.line).join("\n")).toBe(text.out);
   });
+
+  it.each([["--jsno"], ["--json", "--verbose"], ["json"]])("refuses %s with the usage, and prints no report", async (...args) => {
+    const { code, out } = await run(["report", ...args]);
+    expect(code).toBe(2);
+    expect(out).toMatch(/report takes only --json; refusing/);
+    expect(out).toMatch(/usage: price-watch report \[--json\]/);
+    expect(out).not.toMatch(/ report$/m);
+  });
 });
 
 describe("check and unknown commands", () => {

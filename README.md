@@ -27,7 +27,7 @@ its files relative to the directory you run it from:
 
 | Path | What it is |
 |---|---|
-| `watchlist.json` | Your watches, purchases and claims. A missing file means an empty watchlist. Git ignores it. |
+| `watchlist.json` | Your watches, purchases and claims. A missing file means an empty watchlist. Git ignores it. price-watch creates it readable by you only (mode 0600), and a write keeps the mode you give it. |
 | `shops/*.yaml` | One shop file per shop. |
 | `.price-watch/confirmed` | The approval file for one confirmed send (see [Sending](#sending)). Git ignores it. |
 

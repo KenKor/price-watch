@@ -3,7 +3,7 @@
 // or not a claim follows; a claim follows one price-protection claim and names its purchase by
 // (shop, order_number). Personal data stops at order numbers and prices: the buyer's name and email
 // are never stored here.
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Shop } from "./shop.ts";
 
@@ -159,9 +159,16 @@ const CLAIM_FIELDS: Record<keyof Claim, true> = {
   shop: true, order_number: true, state: true, drafted: true, sent: true, reference: true,
 };
 
+/** The mode of a watchlist the tool creates: it holds order numbers and prices paid, so only its owner reads it. */
+const NEW_WATCHLIST_MODE = 0o600;
+
+/** The errors chmod gives on a file we just created when its filesystem cannot store the mode. */
+const FILESYSTEM_WITHOUT_MODES: readonly (string | undefined)[] = ["EPERM", "ENOTSUP"];
+
 /**
  * Writes the watchlist as JSON, the shape `loadWatchlist` reads. Only the model's own fields are
- * written: order numbers and prices, never the buyer's name or email. The file is replaced whole.
+ * written: order numbers and prices, never the buyer's name or email. The file is replaced whole,
+ * keeping the permissions of the file it replaces; a new watchlist gets `NEW_WATCHLIST_MODE`.
  */
 export function saveWatchlist(list: Watchlist, path: string = DEFAULT_WATCHLIST_PATH): void {
   const data = {
@@ -169,9 +176,22 @@ export function saveWatchlist(list: Watchlist, path: string = DEFAULT_WATCHLIST_
     purchases: list.purchases.map((entry) => pick(entry, PURCHASE_FIELDS)),
     claims: list.claims.map((entry) => pick(entry, CLAIM_FIELDS)),
   };
-  // Write beside it, then rename over it: a crash mid-write leaves the old file whole.
+  const existing = statSync(path, { throwIfNoEntry: false });
+  const mode = existing ? existing.mode & 0o777 : NEW_WATCHLIST_MODE;
+  // Write beside it, then rename over it: a crash mid-write leaves the old file whole. The partial
+  // file is made new ("wx" refuses one that is there), so a partial left by an earlier crash does not
+  // lend it its mode, and is created readable by its owner only; chmod then sets the mode exactly,
+  // whatever the umask.
   const partial = `${path}.partial`;
-  writeFileSync(partial, `${JSON.stringify(data, null, 2)}\n`);
+  rmSync(partial, { force: true });
+  writeFileSync(partial, `${JSON.stringify(data, null, 2)}\n`, { mode: NEW_WATCHLIST_MODE, flag: "wx" });
+  try {
+    chmodSync(partial, mode);
+  } catch (error) {
+    // A filesystem without permission bits (a FAT-formatted stick) refuses the change; the file
+    // there has the mount's mode whatever we ask, so the save goes on.
+    if (!FILESYSTEM_WITHOUT_MODES.includes((error as NodeJS.ErrnoException).code)) throw error;
+  }
   renameSync(partial, path);
 }
 

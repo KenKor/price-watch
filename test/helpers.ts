@@ -2,7 +2,7 @@
 // kill switch off or otherwise edited (and a shop B beside it), the recorded page of shop A and
 // variants of it, fetches that serve them or read no page, the made-up SMTP settings and buyer, fake
 // SMTP transports, and fake form drivers.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Fetch } from "../src/check.ts";
@@ -13,9 +13,19 @@ import { loadShops, type Shop } from "../src/shop.ts";
 import type { FormDriver } from "../src/submit.ts";
 import type { Claim, Purchase, Watch } from "../src/watchlist.ts";
 
+/** The permission bits of the file at `path`, such as 0o600. */
+export function modeOf(path: string): number {
+  return statSync(path).mode & 0o777;
+}
+
 /** A new, empty temporary directory. */
 export function tempDir(prefix = "pw-"): string {
   return mkdtempSync(join(tmpdir(), prefix));
+}
+
+/** A watchlist path in a fresh temporary directory, with no file there yet. */
+export function tempPath(): string {
+  return join(tempDir(), "watchlist.json");
 }
 
 // The PRD's worked example: a watch with target 299, and order A-1000001 bought 2026-11-25 at 329.00.

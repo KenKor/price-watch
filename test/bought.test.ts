@@ -1,9 +1,9 @@
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CliEnv, main } from "../src/cli.ts";
 import { type Purchase, type Watch, type Watchlist, loadWatchlist } from "../src/watchlist.ts";
-import { noDriver, noFetch, noSmtp, tempDir } from "./helpers.ts";
+import { modeOf, noDriver, noFetch, noSmtp, tempDir } from "./helpers.ts";
 
 /** A shops directory with shop A and a copy of it named shop-b. */
 function shopsAandB(): string {
@@ -14,11 +14,12 @@ function shopsAandB(): string {
 }
 
 // Order numbers here are made up.
-async function bought(args: string[], start?: Partial<Watchlist>, env: Partial<CliEnv> = {}) {
+async function bought(args: string[], start?: Partial<Watchlist>, env: Partial<CliEnv> = {}, startMode?: number) {
   const dir = tempDir("pw-bought-");
   const watchlistPath = join(dir, "watchlist.json");
   const written = start === undefined ? undefined : JSON.stringify({ watches: [], purchases: [], claims: [], ...start });
   if (written !== undefined) writeFileSync(watchlistPath, written);
+  if (startMode !== undefined) chmodSync(watchlistPath, startMode);
   const lines: string[] = [];
   const print = (line: string) => lines.push(line);
   const code = await main(["bought", ...args], {
@@ -45,6 +46,14 @@ describe("bought", () => {
     expect(code).toBe(0);
     expect(out).toContain("purchase A-1000001 recorded; claimable until 2026-12-09");
     expect(list().purchases).toEqual([purchase]);
+  });
+
+  it("leaves a watchlist the buyer restricted to 0600 at 0600", async () => {
+    const args = ["shop-a", "A-MON27", "--paid", "329.00", "--order", "A-1000001"];
+    const { code, list, watchlistPath } = await bought(args, { watches: [watch] }, {}, 0o600);
+    expect(code).toBe(0);
+    expect(list().purchases).toEqual([purchase]);
+    expect(modeOf(watchlistPath)).toBe(0o600);
   });
 
   it("records the purchase on its --date and counts the window from it", async () => {
